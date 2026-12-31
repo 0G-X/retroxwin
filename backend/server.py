@@ -535,7 +535,7 @@ def _build_search_clause(q):
             continue
         seen.add(t.lower())
         like = f"%{t}%"
-        compact = f"%{re.sub(r'\s+', '', t)}%"
+        compact = "%" + re.sub(r"\s+", "", t) + "%"
         clauses.append("(title LIKE ? OR custom_title LIKE ? OR raw_title LIKE ? OR filename LIKE ? OR pinyin LIKE ? OR initials LIKE ? OR developer LIKE ? OR genre LIKE ?)")
         params.extend([like, like, like, like, compact, compact, like, like])
     return "(" + " OR ".join(clauses) + ")", params
