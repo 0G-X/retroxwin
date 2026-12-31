@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Runtime / user data / build outputs (never commit)
+data/
+runtime/
+dist/
+build/
+release/
+*.spec
+*.log
+
+# Local tooling
+.trae/
+.vscode/

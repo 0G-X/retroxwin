@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
+  <title>RetroX Win</title>
+  <link rel="icon" href="/static/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" href="/static/icon.png">
+  <link rel="apple-touch-icon" href="/static/icon.png">
+  <meta name="theme-color" content="#5566f2">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div id="bg-fx" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <div class="grid-overlay"></div>
+    <div class="noise"></div>
+  </div>
+
+  <div class="app" id="app">
+    <aside class="sidebar">
+      <a class="brand" href="#/home" aria-label="RetroX Win 首页" data-i18n-aria="brand.home">
+        <span class="brand-mark">
+          <img src="/static/icon.png" alt="" draggable="false">
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">Retro<span>X</span></span>
+          <span class="brand-sub">RETRO GAME STATION</span>
+        </span>
+      </a>
+
+      <nav class="nav" aria-label="主导航" data-i18n-aria="nav.aria">
+        <button class="nav-item active" data-nav="home">
+          <span class="nav-ic"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg></span>
+          <span class="nav-label" data-i18n="nav.home">首页</span>
+        </button>
+        <button class="nav-item" data-nav="library">
+          <span class="nav-ic"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="1.8"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.8"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.8"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.8"/></svg></span>
+          <span class="nav-label" data-i18n="nav.library">游戏库</span>
+          <span class="nav-badge" id="nav-count-all">—</span>
+        </button>
+        <button class="nav-item" data-nav="recent">
+          <span class="nav-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></span>
+          <span class="nav-label" data-i18n="nav.recent">最近游玩</span>
+          <span class="nav-badge" id="nav-count-recent"></span>
+        </button>
+        <button class="nav-item" data-nav="favorites">
+          <span class="nav-ic"><svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg></span>
+          <span class="nav-label" data-i18n="nav.favorites">我的收藏</span>
+          <span class="nav-badge" id="nav-count-fav"></span>
+        </button>
+        <div class="nav-sep"></div>
+        <button class="nav-item" data-nav="cores">
+          <span class="nav-ic"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg></span>
+          <span class="nav-label" data-i18n="nav.cores">模拟器核心</span>
+          <span class="nav-badge" id="nav-count-cores"></span>
+        </button>
+        <button class="nav-item" data-nav="settings">
+          <span class="nav-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span>
+          <span class="nav-label" data-i18n="nav.settings">设置</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="gp-status hidden" id="gp-status" title="手柄导航已启用，点击查看按键说明" data-i18n-title="gp.tip">
+          <span class="gp-dot"></span>
+          <span class="gp-name" id="gp-name" data-i18n="gp.connected">手柄已连接</span>
+          <span class="gp-keys" data-i18n="gp.keys">A 确认 · B 返回</span>
+        </div>
+        <div class="side-card">
+          <div class="side-card-row">
+            <span class="side-k" data-i18n="side.total">游戏总数</span>
+            <span class="side-v" id="side-total">—</span>
+          </div>
+          <div class="side-card-row">
+            <span class="side-k" data-i18n="side.cores">已就绪核心</span>
+            <span class="side-v" id="side-cores">—</span>
+          </div>
+          <div class="side-rom" id="side-rom" title="" data-i18n="side.loading">ROM 目录加载中…</div>
+        </div>
+        <div class="side-version"><span class="dot-ok"></span> RetroX Win <span id="side-version">v1.0.5</span></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-title">
+          <div class="eyebrow" id="page-eyebrow">RETRO GAME STATION</div>
+          <h1 id="page-title">首页</h1>
+        </div>
+        <div class="topbar-actions">
+          <div class="search-wrap" id="search-wrap">
+            <span class="search-ic"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
+            <input id="global-search" type="text" placeholder="搜索游戏、平台或拼音…" data-i18n-placeholder="search.placeholder" autocomplete="off" spellcheck="false">
+            <kbd>/</kbd>
+            <div class="search-drop hidden" id="search-drop"></div>
+          </div>
+          <button class="icon-btn" id="btn-random" title="随机玩一款" aria-label="随机玩一款" data-i18n-title="top.random" data-i18n-aria="top.random">
+            <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4.5"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor" stroke="none"/></svg>
+          </button>
+          <button class="icon-btn" id="btn-scan-top" title="重新扫描游戏库" aria-label="重新扫描游戏库" data-i18n-title="top.rescan" data-i18n-aria="top.rescan">
+            <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/></svg>
+          </button>
+          <button class="icon-btn" id="btn-settings-top" title="设置" aria-label="设置" data-i18n-title="top.settings" data-i18n-aria="top.settings">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="content" id="content">
+        <section id="view-home" class="view active"></section>
+        <section id="view-library" class="view"></section>
+        <section id="view-cores" class="view"></section>
+        <section id="view-settings" class="view"></section>
+      </div>
+    </main>
+  </div>
+
+  <div id="modal-root"></div>
+
+  <div id="launch-overlay" class="launch-overlay hidden" aria-live="polite"></div>
+
+  <div id="scan-overlay" class="scan-overlay hidden" aria-live="polite"></div>
+
+  <div id="gp-help" class="gp-help hidden" role="dialog" aria-modal="true" aria-label="手柄操作说明" data-i18n-aria="gphelp.aria">
+    <div class="gp-help-card">
+      <div class="gp-help-head">
+        <span class="gp-help-ic">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12a4 4 0 0 1 4 4v3a3 3 0 0 1-5.2 2L15 15H9l-1.8 2A3 3 0 0 1 2 15v-3a4 4 0 0 1 4-4z"/><path d="M7 11v4M5 13h4"/><circle cx="16" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="18" cy="14" r="1" fill="currentColor" stroke="none"/></svg>
+        </span>
+        <div><b data-i18n="gphelp.title">手柄导航</b><span data-i18n="gphelp.sub">无需鼠标即可操作 RetroX Win</span></div>
+      </div>
+      <div class="gp-help-grid">
+        <div><kbd data-i18n="gphelp.k1">方向键 / 左摇杆</kbd><span data-i18n="gphelp.d1">移动选择</span></div>
+        <div><kbd>A / ✕</kbd><span data-i18n="gphelp.d2">确认 · 打开 · 点击</span></div>
+        <div><kbd>B / ○</kbd><span data-i18n="gphelp.d3">返回 · 关闭弹窗</span></div>
+        <div><kbd>X / □</kbd><span data-i18n="gphelp.d4">收藏所选游戏</span></div>
+        <div><kbd>Y / △</kbd><span data-i18n="gphelp.d5">直接启动所选游戏</span></div>
+        <div><kbd>LB / RB</kbd><span data-i18n="gphelp.d6">切换侧栏栏目</span></div>
+        <div><kbd>Select / Start</kbd><span data-i18n="gphelp.d7">打开或关闭本说明</span></div>
+        <div><kbd data-i18n="gphelp.k8">左 / 右（下拉框上）</kbd><span data-i18n="gphelp.d8">切换选项</span></div>
+      </div>
+      <div class="gp-help-foot" data-i18n-html="gphelp.foot">
+        游戏全屏运行时手柄由 RetroArch 接管；切回 RetroX Win 窗口后自动恢复界面导航。文本输入框仍需键盘输入。按 <kbd>B</kbd> 或 <kbd>Start</kbd> 关闭本说明。
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-root" class="toast-root"></div>
+
+  <script src="/static/ui-kit.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

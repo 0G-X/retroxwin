@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=RetroX Win
+Comment=Local offline emulator frontend powered by RetroArch / libretro cores
+Comment[zh_CN]=本地离线模拟器前端，使用 RetroArch / libretro 核心运行游戏
+Exec=retroxwin
+Icon=retroxwin
+Terminal=false
+Categories=Game;Emulator;
+StartupNotify=true
