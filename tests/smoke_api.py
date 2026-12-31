@@ -118,12 +118,17 @@ def main():
         roms = make_roms(tmp)
         env = dict(os.environ)
         env["RETROX_NO_DIALOG"] = "1"
-        proc = subprocess.Popen(
-            [PY, str(BACKEND / "main.py"), "--no-browser", "--port", str(port),
-             "--data-dir", str(data_dir), "--instance-policy", "replace"],
-            cwd=str(BACKEND), env=env,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
+        log_path = tmp / "server_console.log"
+        log_fh = open(log_path, "wb")
+        try:
+            proc = subprocess.Popen(
+                [PY, str(BACKEND / "main.py"), "--no-browser", "--port", str(port),
+                 "--data-dir", str(data_dir), "--instance-policy", "replace"],
+                cwd=str(BACKEND), env=env,
+                stdout=log_fh, stderr=subprocess.STDOUT,
+            )
+        finally:
+            log_fh.close()
         info = wait_ping(port)
         check("server starts and /api/ping responds", bool(info and info.get("ok")), str(info))
         if not info:
@@ -292,6 +297,11 @@ def main():
             except Exception:
                 pass
         time.sleep(0.4)
+        if failures or proc is not None and proc.poll() not in (None, 0):
+            log_path = tmp / "server_console.log"
+            if log_path.is_file():
+                print("--- server_console.log (tail) ---")
+                print(log_path.read_text(encoding="utf-8", errors="replace")[-8000:])
         shutil.rmtree(tmp, ignore_errors=True)
 
     print()
