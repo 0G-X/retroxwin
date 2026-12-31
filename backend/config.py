@@ -10,7 +10,7 @@ from pathlib import Path
 from platform_support import IS_WINDOWS, IS_LINUX, default_data_dir, RETROARCH_BIN_NAME
 
 APP_NAME = "RetroX Win"
-APP_VERSION = "1.0.7"
+APP_VERSION = "1.0.8"
 PORT = 19876
 
 FROZEN = getattr(sys, "frozen", False)

@@ -79,18 +79,22 @@ const STATIC_I18N = {
   'gphelp.title': ['手柄导航', 'Gamepad Navigation'],
   'gphelp.sub': ['无需鼠标即可操作 RetroX Win', 'Control RetroX Win without a mouse'],
   'gphelp.k1': ['方向键 / 左摇杆', 'D-Pad / Left Stick'],
-  'gphelp.d1': ['移动选择', 'Move selection'],
-  'gphelp.d2': ['确认 · 打开 · 点击', 'Confirm · Open · Click'],
-  'gphelp.d3': ['返回 · 关闭弹窗', 'Back · Close dialog'],
-  'gphelp.d4': ['收藏所选游戏', 'Favorite selected game'],
-  'gphelp.d5': ['直接启动所选游戏', 'Launch selected game'],
-  'gphelp.d6': ['切换侧栏栏目', 'Switch sidebar section'],
-  'gphelp.d7': ['打开或关闭本说明', 'Toggle this help'],
-  'gphelp.k8': ['左 / 右（下拉框上）', 'Left / Right (on dropdowns)'],
-  'gphelp.d8': ['切换选项', 'Change option'],
+  'gphelp.d1': ['移动选择（左边缘进侧栏）', 'Move focus (left edge opens sidebar)'],
+  'gphelp.d2': ['确认 · 打开详情 · 文本框呼出键盘', 'Confirm · Details · Open keyboard on inputs'],
+  'gphelp.d3': ['返回上一级 / 收起游戏面板', 'Back one level / Minimize game panel'],
+  'gphelp.d4': ['游戏快捷操作菜单', 'Game quick actions menu'],
+  'gphelp.d5': ['一键启动 / 切回游戏', 'Quick launch / Switch to game'],
+  'gphelp.d6': ['切换主导航栏目 / 弹窗标签', 'Switch sections / Dialog tabs'],
+  'gphelp.d7': ['游戏库切平台 · 其他页翻屏', 'Cycle platform in library · Page scroll'],
+  'gphelp.d8': ['搜索游戏（屏幕键盘）', 'Search games (on-screen keyboard)'],
+  'gphelp.d9': ['全局快捷菜单', 'Global quick menu'],
+  'gphelp.d10': ['焦点在侧栏与主内容间切换', 'Toggle focus between sidebar and content'],
+  'gphelp.d11': ['回到顶部 / 平滑滚动内容', 'Jump to top / Smooth scroll'],
+  'gphelp.k12': ['屏幕键盘内', 'On-screen keyboard'],
+  'gphelp.d12': ['A 输入 · B 退格 · Y 空格 · Start 完成 · Select 取消', 'A Type · B Backspace · Y Space · Start Done · Select Cancel'],
   'gphelp.foot': [
-    '游戏全屏运行时手柄由 RetroArch 接管；切回 RetroX Win 窗口后自动恢复界面导航。文本输入框仍需键盘输入。按 <kbd>B</kbd> 或 <kbd>Start</kbd> 关闭本说明。',
-    'While a game runs fullscreen, RetroArch takes over the gamepad; switching back to the RetroX Win window restores UI navigation automatically. Text inputs still require the keyboard. Press <kbd>B</kbd> or <kbd>Start</kbd> to close this help.'
+    '游戏全屏运行时手柄由 RetroArch 接管；切回 RetroX Win 窗口后自动恢复界面导航。按 <kbd>B</kbd>、<kbd>Select</kbd> 或 <kbd>Start</kbd> 关闭本说明。',
+    'While a game runs fullscreen, RetroArch takes over the gamepad; switching back to the RetroX Win window restores UI navigation. Press <kbd>B</kbd>, <kbd>Select</kbd> or <kbd>Start</kbd> to close this help.'
   ]
 };
 

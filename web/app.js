@@ -142,8 +142,11 @@
     renameEditing: false,
     platforms: [],
     platformMap: {},
-    app: { name: 'RetroX Win', version: '1.0.7', platform: 'windows' },
+    app: { name: 'RetroX Win', version: '1.0.8', platform: 'windows' },
     wizard: null,
+    gpStack: [],
+    confirmReturn: null,
+    confirmReturnFocusKey: '',
     modalSaves: null,
     modalSavesLoading: false,
     backups: null,
@@ -326,7 +329,7 @@
     const el = $('#side-rom');
     el.textContent = rom;
     el.title = romList.length ? romList.join('\n') : rom;
-    $('#side-version').textContent = 'v' + (state.app.version || '1.0.7');
+    $('#side-version').textContent = 'v' + (state.app.version || '1.0.8');
     const scanning = state.scan && state.scan.running;
     $('#btn-scan-top').classList.toggle('spinning', !!scanning);
     $('#btn-scan-top').disabled = !!scanning;
@@ -956,6 +959,8 @@
     state.metaEditing = false;
     state.wizard = null;
     state.dialogConfirm = null;
+    state.confirmReturn = null;
+    state.confirmReturnFocusKey = '';
     $('#modal-root').innerHTML = '';
     document.body.classList.remove('modal-open');
     const opener = state.gp.opener;
@@ -967,6 +972,36 @@
     }
     if (state.gp.active && opener && document.contains(opener)) gpSetFocus(opener);
     else gpAfterRender();
+  }
+
+  function cancelConfirmDialog() {
+    const keepDetail = state.confirmReturn || null;
+    const fk = state.confirmReturnFocusKey || '';
+    state.dialogConfirm = null;
+    state.confirmReturn = null;
+    state.confirmReturnFocusKey = '';
+    state.modalGameId = null;
+    state.modalDetail = null;
+    state.modalVideo = false;
+    $('#modal-root').innerHTML = '';
+    document.body.classList.remove('modal-open');
+    if (keepDetail) {
+      state.modalGameId = keepDetail.id;
+      state.modalDetail = keepDetail;
+      state.modalSaves = null;
+      document.body.classList.add('modal-open');
+      renderDetail(keepDetail);
+      if (!keepDetail.external) loadDetailSaves(keepDetail.id);
+      if (state.gp.active && fk) {
+        let target = null;
+        try { target = $('#modal-root').querySelector(fk); } catch (e) { target = null; }
+        if (target) gpSetFocus(target); else gpAfterRender();
+      } else {
+        gpAfterRender();
+      }
+      return;
+    }
+    gpAfterRender();
   }
 
   function detailCoverHtml(d) {
@@ -1275,15 +1310,16 @@
     }
   }
 
-  async function setLocalCover() {
+  async function setLocalCover(gameId) {
     const d = state.modalDetail;
-    if (!d) return;
+    const gid = Number(gameId || (d && d.id));
+    if (!gid) return;
     if (pickBusy) {
       toast(t('选择窗口已经打开，请先完成或取消当前窗口（按 Esc 可取消）', 'A picker dialog is already open. Finish or cancel it first (press Esc to cancel)'), 'info', 2600);
       return;
     }
     pickBusy = true;
-    const btn = $('#detail-local-cover');
+    const btn = (d && Number(d.id) === gid) ? $('#detail-local-cover') : null;
     const savedHtml = btn ? btn.innerHTML : '';
     if (btn) { btn.disabled = true; btn.innerHTML = `<span class="spinner sm"></span>${t('等待选择…', 'Waiting…')}`; }
     toast(t('请在弹出的系统窗口中选择封面图片…（按 Esc 可取消）', 'Choose a cover image in the system dialog… (press Esc to cancel)'), 'info', 1800);
@@ -1296,14 +1332,14 @@
       if (!res || !res.ok) { toast((res && res.error) || t('选择失败', 'Selection failed'), 'error'); return; }
       if (!res.path) return;
       if (btn) btn.innerHTML = `<span class="spinner sm"></span>${t('正在设置封面…', 'Setting cover…')}`;
-      const up = await post('/api/cover/local', { id: d.id, path: res.path });
+      const up = await post('/api/cover/local', { id: gid, path: res.path });
       if (!up.ok) { toast(up.error || t('设置封面失败', 'Failed to set cover'), 'error'); return; }
-      if (state.modalDetail && Number(state.modalDetail.id) === Number(d.id)) {
+      if (state.modalDetail && Number(state.modalDetail.id) === gid) {
         state.modalDetail = up.detail;
         renderDetail(up.detail);
-        syncCoverToLists(d.id, up.detail);
+        syncCoverToLists(gid, up.detail);
       } else {
-        syncCoverToLists(d.id, { cover_url: up.detail.cover_url, cover_status: up.detail.cover_status });
+        syncCoverToLists(gid, { cover_url: up.detail.cover_url, cover_status: up.detail.cover_status });
       }
       toast(t('封面已更新', 'Cover updated'), 'success', 2000);
     } catch (e) {
@@ -1395,7 +1431,8 @@
     '#add-win-path': ['#add-win-browse', '#add-win-browse-dir'],
     '#add-stream-exe': ['#add-stream-browse'],
     '#set-win-dir-input': ['#set-pick-windir'],
-    '#set-steam-dir': ['#set-pick-steam']
+    '#set-steam-dir': ['#set-pick-steam'],
+    '#set-retroarch-path': ['#set-pick-retroarch']
   };
   let pickBusy = false;
 
@@ -1630,10 +1667,47 @@
           </div>
           <div class="launch-actions">
             <button class="btn ghost" id="launch-focus">${icon('monitor')}${t('切回游戏', 'Back to Game')}</button>
+            <button class="btn ghost" id="launch-minimize" title="${t('最小化面板（后台继续游戏）', 'Minimize panel (keep game running)')}">${icon('chevronDown')}${t('最小化', 'Minimize')}</button>
             <button class="btn danger" id="launch-stop">${icon('close')}${t('结束游戏', 'End Game')}</button>
           </div>
         </div>
       </div>`;
+  }
+
+  function renderSessionMini() {
+    const bar = $('#session-mini');
+    if (!bar) return;
+    const s = state.session;
+    if (!s || state.overlayVisible) {
+      bar.classList.add('hidden');
+      bar.innerHTML = '';
+      return;
+    }
+    const timerSec = Math.max(0, Math.floor(Date.now() / 1000 - (s.started_ts || Math.floor(Date.now() / 1000))));
+    bar.innerHTML = `<span class="sm-dot"></span><div class="sm-info"><b>${esc(s.title || t('游戏运行中', 'Game running'))}</b><span class="sm-timer">${fmtClock(timerSec)} · ${t('后台运行中', 'Running in background')}</span></div><div class="sm-btns"><button class="btn ghost sm" id="mini-focus">${icon('monitor')}${t('切回游戏', 'Back to Game')}</button><button class="btn ghost sm danger" id="mini-stop">${icon('close')}${t('结束', 'End')}</button></div>`;
+    bar.classList.remove('hidden');
+  }
+
+  function minimizeLaunchOverlay() {
+    if (!state.session && !state.overlayVisible) return;
+    const el = $('#launch-overlay');
+    el.classList.add('hidden');
+    el.innerHTML = '';
+    state.overlayVisible = false;
+    state.overlayRenderedId = null;
+    renderSessionMini();
+    gpAfterRender();
+  }
+
+  function confirmStopGame() {
+    if (!state.session && !state.overlayVisible) return;
+    gpPushConfirm({
+      title: t('结束当前游戏？', 'End current game?'),
+      message: t('确定结束正在运行的游戏吗？请确认已在游戏内或 RetroArch 中保存进度（未保存的即时进度可能丢失）。', 'End the currently running game? Make sure your progress is saved in-game or via a RetroArch save state first.'),
+      okLabel: t('结束游戏', 'End Game'),
+      danger: true,
+      onOk: () => stopGame()
+    });
   }
 
   function showLaunchOverlay(s) {
@@ -1643,12 +1717,15 @@
     const starting = s.status === 'starting' || !s.id;
     el.classList.remove('hidden');
     el.innerHTML = launchOverlayHtml(s, starting);
+    renderSessionMini();
     gpAfterRender();
   }
 
   function updateLaunchOverlay(s) {
+    renderSessionMini();
+    if (!state.overlayVisible) return;
     const el = $('#launch-overlay');
-    if (!state.overlayVisible || state.overlayRenderedId !== s.id) { showLaunchOverlay(s); return; }
+    if (state.overlayRenderedId !== s.id) { showLaunchOverlay(s); return; }
     const starting = s.status === 'starting';
     const card = $('.launch-card', el);
     if (card) card.classList.toggle('starting', starting);
@@ -1666,15 +1743,20 @@
     el.innerHTML = '';
     state.overlayVisible = false;
     state.overlayRenderedId = null;
+    renderSessionMini();
     gpAfterRender();
   }
 
   function updateLaunchTimer() {
-    if (!state.overlayVisible || !state.session) return;
-    const timer = $('#launch-timer');
-    if (!timer) return;
-    const elapsed = Math.max(0, Math.floor(Date.now() / 1000 - (state.session.started_ts || Math.floor(Date.now() / 1000))));
-    timer.textContent = fmtClock(elapsed);
+    const s = state.session;
+    if (!s) return;
+    const elapsed = Math.max(0, Math.floor(Date.now() / 1000 - (s.started_ts || Math.floor(Date.now() / 1000))));
+    if (state.overlayVisible) {
+      const timer = $('#launch-timer');
+      if (timer) timer.textContent = fmtClock(elapsed);
+    }
+    const mt = $('#session-mini .sm-timer');
+    if (mt && !$('#session-mini').classList.contains('hidden')) mt.textContent = fmtClock(elapsed) + ' · ' + t('后台运行中', 'Running in background');
   }
 
   async function launchGame(id, core, preItem) {
@@ -2216,11 +2298,15 @@
   // ------------------------------------------------------------------ backup / update / diagnostics / saves
   function confirmAction(title, message, fn, okLabel) {
     const keepDetail = (state.modalGameId && state.modalDetail) ? state.modalDetail : null;
+    state.confirmReturn = keepDetail;
+    state.confirmReturnFocusKey = gpFocusDescriptor(state.gp.focusEl);
     state.dialogConfirm = async () => {
       try {
         await fn();
       } finally {
         // 确认弹窗会替换详情弹窗内容：操作完成后回到详情页
+        state.confirmReturn = null;
+        state.confirmReturnFocusKey = '';
         if (keepDetail && !state.modalGameId) {
           state.modalGameId = keepDetail.id;
           state.modalDetail = keepDetail;
@@ -2443,7 +2529,7 @@
     const bundleHtml = bundles.length ? bundles.map(b => `<div class="backup-row"><div class="backup-main"><span class="backup-ic">${icon('download')}</span><div><div class="backup-name">${esc(b.name)}</div><div class="backup-sub">${esc(fmtRelative(b.time))} · ${fmtSize(b.size)}</div></div></div><div class="backup-actions"><a class="btn ghost sm" href="${esc(b.url)}" download>${icon('download')}${t('下载', 'Download')}</a></div></div>`).join('') : '';
     return `${header}${buttons}
       <div class="diag-summary">
-        <div class="diag-stat"><span>${t('版本', 'Version')}</span><b>v${esc(state.app.version || '1.0.7')}</b></div>
+        <div class="diag-stat"><span>${t('版本', 'Version')}</span><b>v${esc(state.app.version || '1.0.8')}</b></div>
         <div class="diag-stat"><span>${t('运行环境', 'Platform')}</span><b title="${esc(env.platform || '')}">${esc(String(env.platform || '').split(' ').slice(0, 2).join(' '))} · Python ${esc(env.python || '')}</b></div>
         <div class="diag-stat"><span>${t('游戏库', 'Library')}</span><b>${tf('{g} 条 · 缺封面 {m}', '{g} games · {m} missing covers', { g: fmtNum(lib.games), m: fmtNum(lib.missing_covers) })}</b></div>
         <div class="diag-stat"><span>${t('日志计数', 'Log counts')}</span><b>ERROR ${fmtNum(counts.ERROR)} · WARNING ${fmtNum(counts.WARNING)}</b></div>
@@ -2710,7 +2796,7 @@
     ];
     const shortcuts = [
       [t('搜索游戏', 'Search games'), '/'], [t('打开当前游戏', 'Open focused game'), 'Enter'], [t('关闭弹窗 / 搜索', 'Close dialog / search'), 'Esc'],
-      [t('手柄导航（方向键移动 · A 确认 · B 返回）', 'Gamepad navigation (D-Pad move · A confirm · B back)'), t('Select / Start 查看', 'Select / Start for help')],
+      [t('手柄：A 确认 · B 返回 · Y 启动 · X 菜单 · Select 搜索 · Start 快捷菜单', 'Gamepad: A OK · B Back · Y Launch · X Actions · Select Search · Start Menu'), t('? / 侧栏手柄徽标查看全部', 'Press ? or sidebar gamepad badge for help')],
       [t('RetroArch 菜单', 'RetroArch menu'), 'F1'], [t('即时存档', 'Save state'), 'F2'], [t('读取即时存档', 'Load state'), 'F4'],
       [t('游戏截图', 'Screenshot'), 'F8'], [t('切换全屏', 'Toggle fullscreen'), 'F'], [t('退出游戏', 'Exit game'), 'Alt + F4']
     ];
@@ -2859,14 +2945,14 @@
 
       <div class="setting-card span-2">
         <div class="setting-head"><span class="sh-ic">${icon('keyboard')}</span><h3>${t('快捷键与手柄', 'Shortcuts & Gamepad')}</h3></div>
-        <p class="setting-desc">${t('前端导航支持键盘、鼠标与手柄：连接手柄后可用方向键 / 左摇杆移动选择，A 确认、B 返回、X 收藏、Y 启动、LB / RB 切换栏目，Select / Start 查看按键说明。进入游戏后由 RetroArch 接管输入，支持 XInput / DirectInput 手柄并自动识别常见布局。', 'Navigation supports keyboard, mouse and gamepad: with a gamepad connected use the D-Pad / left stick to move, A to confirm, B to go back, X to favorite, Y to launch, LB / RB to switch sections and Select / Start for button help. While a game runs, RetroArch takes over input with XInput / DirectInput support and automatic layout detection.')}</p>
+        <p class="setting-desc">${t('前端导航支持键盘、鼠标与手柄：方向键 / 左摇杆移动，A 确认与打开屏幕键盘、B 逐级返回、X 游戏快捷操作菜单、Y 一键启动、LB / RB 切换栏目、LT / RT 在游戏库切平台（其他页翻屏）、Select 搜索（带拼音联想与屏幕键盘）、Start 全局快捷菜单，L3 切换侧栏焦点、R3 回顶部、右摇杆平滑滚动。进入游戏后由 RetroArch 接管输入。', 'Gamepad support: D-Pad / left stick to move, A confirm & on-screen keyboard, B back, X game quick actions, Y quick launch, LB / RB sections, LT / RT platform filter in Library (page scroll elsewhere), Select search, Start global menu, L3 sidebar focus, R3 top, right stick scroll. RetroArch takes over input in-game.')}</p>
         <div class="shortcut-grid">${shortcuts.map(x => `<div class="shortcut-item"><span>${esc(x[0])}</span><kbd>${esc(x[1])}</kbd></div>`).join('')}</div>
       </div>
 
       <div class="setting-card span-2">
         <div class="setting-head"><span class="sh-ic">${icon('info')}</span><h3>${t('关于 RetroX Win', 'About RetroX Win')}</h3></div>
         <div class="about-list">
-          <div><b>${t('版本', 'Version')}</b>${t('：', ': ')}v${esc(state.app.version || '1.0.7')} · ${t('本地离线模拟器前端，使用 RetroArch / libretro 核心运行游戏。', 'Local offline emulator frontend powered by RetroArch / libretro cores.')}</div>
+          <div><b>${t('版本', 'Version')}</b>${t('：', ': ')}v${esc(state.app.version || '1.0.8')} · ${t('本地离线模拟器前端，使用 RetroArch / libretro 核心运行游戏。', 'Local offline emulator frontend powered by RetroArch / libretro cores.')}</div>
           <div><b>${t('游戏库', 'Library')}</b>${t('：', ': ')}${tf('{total} 款可玩游戏 · {plats} 个平台 · {ci} / {ct} 个核心就绪 · 已收藏 {fav} 款。', '{total} playable games · {plats} platforms · {ci} / {ct} cores ready · {fav} favorites.', { total: fmtNum(stats.total), plats: fmtNum(stats.platforms), ci: fmtNum(stats.cores_installed || 0), ct: fmtNum(stats.cores_total || 0), fav: fmtNum(stats.favorites) })}</div>
           <div><b>${t('数据位置', 'Data location')}</b>${isWin ? t('：游戏库索引与设置保存在程序目录的 <b>data/</b>，存档与即时存档分别位于 <b>data/saves</b> 与 <b>data/states</b>，核心运行时位于 <b>runtime/retroarch</b>。', ': The library index and settings live in <b>data/</b> under the app folder; saves and save states live in <b>data/saves</b> and <b>data/states</b>; the core runtime lives in <b>runtime/retroarch</b>.') : t('：游戏库索引与设置保存在 <b>~/.local/share/retroxwin</b>（遵循 XDG 规范），存档与即时存档分别位于其下的 <b>saves</b> 与 <b>states</b>，核心运行时位于 <b>runtime/retroarch</b>。', ': The library index and settings live in <b>~/.local/share/retroxwin</b> (XDG); saves and save states live in <b>saves</b> and <b>states</b> below it; the core runtime lives in <b>runtime/retroarch</b>.')}</div>
           <div><b>${t('说明', 'Notes')}</b>${t('：RetroX Win 不包含任何游戏 ROM 或 BIOS 文件，所有游戏均来自你本地指定的 ROM 目录；libretro 核心为各自开源项目，遵循其原始许可。请确保你拥有所游玩 ROM 的合法使用权。', ': RetroX Win ships with no game ROMs or BIOS files. All games come from the ROM folder you specify; libretro cores are separate open-source projects under their original licenses. Make sure you have the legal right to use the ROMs you play.')}</div>
@@ -3314,7 +3400,7 @@
     if (da) {
       const act = da.dataset.dialogAction;
       if (act === 'close') {
-        closeModal();
+        if (state.dialogConfirm) cancelConfirmDialog(); else closeModal();
       } else if (act === 'confirm') {
         const fn = state.dialogConfirm;
         state.dialogConfirm = null;
@@ -3343,7 +3429,7 @@
       return;
     }
     if (e.target.closest('[data-dialog-backdrop]')) {
-      if (e.target.matches('[data-dialog-backdrop]')) closeModal();
+      if (e.target.matches('[data-dialog-backdrop]')) { if (state.dialogConfirm) cancelConfirmDialog(); else closeModal(); }
       return;
     }
     // detail modal close (backdrop itself or the close button only)
@@ -3601,8 +3687,9 @@
   }
 
   function onLaunchOverlayClick(e) {
-    if (e.target.closest('#launch-stop')) { stopGame(); return; }
+    if (e.target.closest('#launch-stop')) { confirmStopGame(); return; }
     if (e.target.closest('#launch-focus')) { focusGame(); return; }
+    if (e.target.closest('#launch-minimize')) { minimizeLaunchOverlay(); return; }
   }
 
   function onScanOverlayClick(e) {
@@ -3614,10 +3701,18 @@
     const tag = (e.target && e.target.tagName || '').toLowerCase();
     const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
     if (e.key === 'Escape') {
+      if (state.gpStack.length) { gpPopTopLayer(); e.preventDefault(); return; }
+      if (state.gp.helpVisible) { gpToggleHelp(false); e.preventDefault(); return; }
+      if (state.dialogConfirm) { cancelConfirmDialog(); e.preventDefault(); return; }
       if (state.modalGameId) { closeModal(); return; }
       if (state.overlayVisible) return;
       if ($('#scan-overlay') && !$('#scan-overlay').classList.contains('hidden') && state.scan && state.scan.error) { hideScanOverlay(); return; }
       if (typing) { e.target.blur(); hideSearchDrop(); }
+      return;
+    }
+    if (e.key === '?' && !typing && !state.gpStack.length) {
+      e.preventDefault();
+      gpToggleHelp();
       return;
     }
     if (e.key === '/' && !typing && !state.modalGameId && !state.overlayVisible) {
@@ -3671,20 +3766,28 @@
     const gpStatus = $('#gp-status');
     if (gpStatus) gpStatus.addEventListener('click', () => gpToggleHelp(true));
     const gpHelp = $('#gp-help');
-    if (gpHelp) gpHelp.addEventListener('click', () => gpToggleHelp(false));
+    if (gpHelp) gpHelp.addEventListener('click', e => { if (e.target === gpHelp || e.target.closest('#gp-help-close')) gpToggleHelp(false); });
+    const sessionMini = $('#session-mini');
+    if (sessionMini) sessionMini.addEventListener('click', e => {
+      if (e.target.closest('#mini-focus')) { focusGame(); return; }
+      if (e.target.closest('#mini-stop')) { confirmStopGame(); return; }
+    });
     window.addEventListener('gamepadconnected', e => {
       state.gp.connected = true;
       state.gp.padId = (e.gamepad && e.gamepad.id) || '';
       gpUpdateStatus();
-      toast(t('手柄已连接：可用方向键与 A 键操作界面（按 Select / Start 查看按键说明）', 'Gamepad connected: navigate with the D-Pad and A (press Select / Start for button help)'), 'success', 3600);
+      toast(t('手柄已连接：A 确认 · Y 启动 · X 菜单 · Select 搜索 · Start 快捷菜单', 'Gamepad connected: A OK · Y Launch · X Actions · Select Search · Start Menu'), 'success', 3600);
     });
     window.addEventListener('gamepaddisconnected', () => {
       if (!gpFirstPad()) { state.gp.connected = false; gpUpdateStatus(); }
     });
-    window.addEventListener('pointerdown', () => {
+    window.addEventListener('pointerdown', e => {
+      // 手柄弹层内用鼠标点击不退出手柄焦点环，方便鼠标与手柄混用测试
+      if (e.target.closest && e.target.closest('#gp-layer-root, #gp-help')) return;
       if (state.gp.active) { state.gp.active = false; gpClearRing(); }
     }, true);
     window.addEventListener('keydown', e => {
+      if (handleOskPhysicalKey(e)) return;
       if (state.gp.active && e.key !== 'Tab') { state.gp.active = false; gpClearRing(); }
     }, true);
 
@@ -3737,12 +3840,34 @@
     'a[href]',
     'select:not([disabled])',
     'input[type="checkbox"]:not([disabled])',
+    'input[type="text"]:not([disabled])',
+    'input[type="search"]:not([disabled])',
+    'input[type="number"]:not([disabled])',
+    'input[type="url"]:not([disabled])',
+    'textarea:not([disabled])',
     '[role="button"][tabindex]',
     '.game-card', '.game-row', '.continue-card', '.related-card'
   ].join(',');
   const GP_EXCLUDE_SEL = '.game-card .fav-btn, .game-row .fav-btn-row, .game-row .row-play, .game-card .play-orb, .continue-card .cc-play, .search-drop, #toast-root, #gp-help';
+  let gpLayerSeq = 0;
+
+  function isGpTextInput(el) {
+    if (!el || !el.tagName) return false;
+    if (el.tagName === 'TEXTAREA') return true;
+    if (el.tagName !== 'INPUT') return false;
+    return !['checkbox', 'radio', 'button', 'submit', 'range', 'file', 'hidden'].includes(String(el.type || 'text').toLowerCase());
+  }
+
+  function gpLayerRoot() { return $('#gp-layer-root'); }
+  function gpTopEntry() { return state.gpStack.length ? state.gpStack[state.gpStack.length - 1] : null; }
 
   function gpScope() {
+    if (state.gp.helpVisible) {
+      const gh = $('#gp-help');
+      if (gh) return { key: 'gphelp', root: gh };
+    }
+    const top = gpTopEntry();
+    if (top && top.el && top.el.isConnected) return { key: 'gpl:' + top.id, root: top.el };
     const lo = $('#launch-overlay');
     if (lo && !lo.classList.contains('hidden') && lo.children.length) return { key: 'launch', root: lo };
     const mr = $('#modal-root');
@@ -3783,7 +3908,7 @@
     if (!root) return [];
     let list = Array.from(root.querySelectorAll(GP_SELECTOR));
     if (root === document) {
-      list = list.filter(el => !el.closest('#modal-root, #launch-overlay, #scan-overlay, .view:not(.active), .search-drop, #toast-root, #gp-help'));
+      list = list.filter(el => !el.closest('#modal-root, #gp-layer-root, #launch-overlay, #scan-overlay, .view:not(.active), .search-drop, #toast-root, #gp-help'));
     }
     return list.filter(el => !el.closest(GP_EXCLUDE_SEL) && gpVisible(el));
   }
@@ -3791,16 +3916,25 @@
   function gpDefaultFocus(scope) {
     const root = scope.root;
     const cands = gpCandidates(root);
+    if (!cands.length) return null;
     const pick = sel => {
       const el = root.querySelector(sel);
       return el && cands.includes(el) ? el : null;
     };
-    if (scope.key === 'launch') return pick('#launch-focus') || pick('#launch-stop') || cands[0] || null;
-    if (scope.key.startsWith('modal')) {
-      return pick('#detail-play') || pick('#detail-go-cores') || pick('.dialog-actions .btn.primary') || pick('.dialog-actions .btn')
-        || pick('.add-tab.active') || pick('.add-card .btn.primary') || pick('.modal-close') || cands[0] || null;
+    if (scope.key.startsWith('gpl:')) {
+      const top = gpTopEntry();
+      if (top && top.kind === 'osk') return pick('[data-osk-pos="2-3"]') || pick('.osk-key') || cands[0];
+      if (top && top.kind === 'pick') return pick('.gp-opt.active') || pick('.gp-opt') || cands[0];
+      return pick('[data-gp-default="1"]') || pick('.gp-menu-item') || cands[0];
     }
-    if (scope.key === 'scan') return pick('#scan-go-settings') || pick('#scan-close') || cands[0] || null;
+    if (scope.key === 'gphelp') return pick('#gp-help-close') || cands[0];
+    if (scope.key === 'launch') return pick('#launch-focus') || pick('#launch-stop') || cands[0];
+    if (scope.key.startsWith('modal')) {
+      if (state.dialogConfirm || root.querySelector('[role="alertdialog"]')) return pick('[data-dialog-action="close"]') || cands[0];
+      return pick('#detail-play') || pick('#detail-go-cores') || pick('.dialog-actions .btn.primary') || pick('.dialog-actions .btn')
+        || pick('.add-tab.active') || pick('.add-card .btn.primary') || pick('.modal-close') || cands[0];
+    }
+    if (scope.key === 'scan') return pick('#scan-go-settings') || pick('#scan-close') || cands[0];
     if (state.view === 'home') {
       const heroPlay = pick('#hero .hero-actions .btn.primary') || pick('#hero .hero-actions .btn');
       if (heroPlay) return heroPlay;
@@ -3809,7 +3943,6 @@
     if (['library', 'recent', 'favorites'].includes(state.view)) {
       const cards = viewCands.filter(el => el.matches('.game-card, .game-row'));
       if (cards.length) return cards[0];
-      // 列表仍在加载时不要落到工具栏按钮（如“添加游戏”）上
       if (state.library.loading) return null;
       const emptyBtn = viewCands.find(el => el.closest('.empty-state') && el.matches('.btn'));
       if (emptyBtn) return emptyBtn;
@@ -3822,7 +3955,7 @@
       if (hit) return hit;
     }
     if (viewCands[0]) return viewCands[0];
-    return pick('.nav-item.active') || pick('.nav-item') || cands[0] || null;
+    return pick('.nav-item.active') || pick('.nav-item') || cands[0];
   }
 
   function gpFocusDescriptor(el) {
@@ -3830,6 +3963,10 @@
     if (el.id) return '#' + (window.CSS && CSS.escape ? CSS.escape(el.id) : el.id);
     const d = el.dataset || {};
     const escVal = v => (window.CSS && CSS.escape ? CSS.escape(String(v)) : String(v));
+    if (d.oskPos) return `[data-osk-pos="${escVal(d.oskPos)}"]`;
+    if (d.gpCmd) return `[data-gp-cmd="${escVal(d.gpCmd)}"]`;
+    if (d.gpIdx !== undefined) return `[data-gp-idx="${escVal(d.gpIdx)}"]`;
+    if (d.oskGid) return `[data-osk-gid="${escVal(d.oskGid)}"]`;
     if (d.setting) return `[data-setting="${d.setting}"]`;
     if (d.coreInstall) return `[data-core-install="${d.coreInstall}"]`;
     if (d.themePick) return `[data-theme-pick="${d.themePick}"]`;
@@ -3885,7 +4022,7 @@
     try { el.focus({ preventScroll: true }); } catch (e) { try { el.focus(); } catch (e2) {} }
     if (!opts || !opts.noScroll) {
       const target = v || el;
-      try { target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); } catch (e) { try { target.scrollIntoView(); } catch (e2) {} }
+      try { target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' }); } catch (e) { try { target.scrollIntoView(); } catch (e2) {} }
     }
     state.heroPaused = !!(el.closest && el.closest('#hero'));
     state.gp.scopeKey = gpScope().key;
@@ -3914,9 +4051,18 @@
     const idx = Math.max(0, Math.min(opts.length - 1, (sel.selectedIndex || 0) + delta));
     if (idx === sel.selectedIndex) return;
     sel.selectedIndex = idx;
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
-    const v = gpVisual(sel);
-    if (v) v.classList.add('gp-focus');
+    clearTimeout(state.gp._selTimer);
+    state.gp._selTimer = setTimeout(() => {
+      if (sel.isConnected) sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }, 280);
+  }
+
+  function gpScrollElement() {
+    const top = gpTopEntry();
+    if (top) return top.el.querySelector('.gp-scroll') || top.el.querySelector('.gp-card') || top.el;
+    const mr = $('#modal-root');
+    if (mr && mr.children.length) return mr.querySelector('.detail-body') || mr.querySelector('.add-card') || mr.querySelector('.wizard-card') || mr.querySelector('.dialog-card') || mr;
+    return document.scrollingElement || document.documentElement;
   }
 
   function gpMove(dir) {
@@ -3929,9 +4075,16 @@
       if (def) gpSetFocus(def);
       return;
     }
-    if (cur.tagName === 'SELECT' && (dir === 'left' || dir === 'right')) {
+    if (cur.tagName === 'SELECT' && (dir === 'left' || dir === 'right') && scope.key.indexOf('gpl:') !== 0) {
       gpAdjustSelect(cur, dir === 'right' ? 1 : -1);
       return;
+    }
+    if (cur.classList && cur.classList.contains('nav-item')) {
+      if (dir === 'left') return;
+      if (dir === 'right') {
+        const mainDef = gpDefaultFocus({ key: 'view:' + state.view, root: document });
+        if (mainDef && !mainDef.classList.contains('nav-item')) { gpSetFocus(mainDef); return; }
+      }
     }
     const cr = (gpVisual(cur) || cur).getBoundingClientRect();
     const ccx = cr.left + cr.width / 2, ccy = cr.top + cr.height / 2;
@@ -3964,53 +4117,500 @@
       const score = primary + perpCost;
       if (score < bestScore) { bestScore = score; best = el; }
     }
+    if (dir === 'down' && isLibraryView() && scope.key.indexOf('view:') === 0 && state.library.hasMore && !state.library.loading) {
+      const cards = cands.filter(el => el.matches('.game-card, .game-row'));
+      const lastFew = best ? cards.slice(-4).includes(best) : true;
+      if (lastFew && cards.includes(cur)) loadGames(false);
+    }
     if (best) gpSetFocus(best);
   }
 
+  // ------------------------------------------------------------- gp overlay stack
+  function gpPushLayer(kind, html, opts) {
+    opts = opts || {};
+    const root = gpLayerRoot();
+    if (!root) return null;
+    const wrap = document.createElement('div');
+    wrap.className = 'gp-backdrop';
+    wrap.dataset.gpKind = kind;
+    wrap.innerHTML = html;
+    root.appendChild(wrap);
+    const entry = {
+      id: ++gpLayerSeq, kind, el: wrap, meta: opts.meta || {},
+      prevEl: state.gp.focusEl, prevKey: state.gp.focusKey,
+      onClick: opts.onClick || null, onOk: opts.onOk || null
+    };
+    state.gpStack.push(entry);
+    if (kind === 'osk') state.gpOsk = entry;
+    state.gp.repeatDir = '';
+    state.gp.nextRepeatAt = Date.now() + 380;
+    wrap.addEventListener('click', e => {
+      if (e.target === wrap) { gpPopLayer(entry); return; }
+      if (entry.onClick) entry.onClick(e, entry);
+    });
+    gpAfterRender();
+    return entry;
+  }
+
+  function gpPopLayer(entry) {
+    if (!entry) return;
+    const idx = state.gpStack.indexOf(entry);
+    if (idx < 0) return;
+    state.gpStack.splice(idx, 1);
+    entry.el.remove();
+    if (state.gpOsk === entry) state.gpOsk = null;
+    clearTimeout(entry.meta.searchTimer);
+    gpClearRing();
+    const restore = (entry.prevEl && document.contains(entry.prevEl) && entry.prevEl.closest('.hidden') === null)
+      ? entry.prevEl : null;
+    state.gp.repeatDir = '';
+    state.gp.nextRepeatAt = Date.now() + 300;
+    if (restore && (!gpScope().root || gpScope().root === document || gpScope().root.contains(restore))) gpSetFocus(restore);
+    else gpAfterRender();
+  }
+
+  function gpPopTopLayer() {
+    const top = gpTopEntry();
+    if (top) gpPopLayer(top);
+  }
+
+  function closeAllGpLayers() {
+    const bottom = state.gpStack[0];
+    const restore = bottom && bottom.prevEl && document.contains(bottom.prevEl) ? bottom.prevEl : null;
+    state.gpStack.forEach(e => e.el.remove());
+    state.gpStack = [];
+    state.gpOsk = null;
+    gpClearRing();
+    state.gp.repeatDir = '';
+    if (restore) gpSetFocus(restore);
+    else gpAfterRender();
+  }
+
+  function gpPushMenu(opts) {
+    const items = opts.items || [];
+    const listHtml = items.map(it => `<button type="button" class="gp-menu-item" data-gp-cmd="${esc(it.cmd)}" ${it.default ? 'data-gp-default="1"' : ''}>${icon(it.icon || 'chevronRight')}<span class="gp-mi-body"><b>${esc(it.label)}</b>${it.hint ? `<small>${esc(it.hint)}</small>` : ''}</span></button>`).join('');
+    const html = `<div class="gp-card" role="dialog" aria-modal="true"><div class="gp-card-head">${icon(opts.icon || 'gamepad')}<h3>${esc(opts.title || '')}</h3><button type="button" class="btn ghost sm" data-gp-cmd="__close">✕</button></div>${opts.sub ? `<p class="gp-card-sub">${esc(opts.sub)}</p>` : ''}<div class="gp-scroll">${listHtml}</div></div>`;
+    return gpPushLayer('menu', html, {
+      meta: { onPick: opts.onPick },
+      onClick: (e, entry) => {
+        const btn = e.target.closest('[data-gp-cmd]');
+        if (!btn || !entry.el.contains(btn)) return;
+        const cmd = btn.dataset.gpCmd;
+        if (cmd === '__close') { gpPopLayer(entry); return; }
+        const fn = entry.meta.onPick;
+        gpPopLayer(entry);
+        if (fn) fn(cmd);
+      }
+    });
+  }
+
+  function gpPushConfirm(opts) {
+    const html = `<div class="gp-card" role="alertdialog" aria-modal="true" style="width:min(520px,92vw)"><div class="gp-card-head">${icon('alert')}<h3>${esc(opts.title || '')}</h3></div><div class="gp-dialog-msg">${esc(opts.message || '')}</div><div class="gp-dialog-actions"><button type="button" class="btn ghost" data-gp-cmd="cancel" data-gp-default="1">${esc(t('取消', 'Cancel'))}</button><button type="button" class="btn ${opts.danger ? 'danger' : 'primary'}" data-gp-cmd="ok">${esc(opts.okLabel || t('确定', 'Confirm'))}</button></div></div>`;
+    return gpPushLayer('confirm', html, {
+      meta: { onOk: opts.onOk },
+      onClick: (e, entry) => {
+        const btn = e.target.closest('[data-gp-cmd]');
+        if (!btn) return;
+        const cmd = btn.dataset.gpCmd;
+        if (cmd === 'cancel') { gpPopLayer(entry); return; }
+        if (cmd === 'ok') {
+          const fn = entry.meta.onOk;
+          gpPopLayer(entry);
+          if (fn) fn();
+        }
+      }
+    });
+  }
+
+  function gpOpenSelectPicker(sel) {
+    const opts = Array.from(sel.options || []).map((o, i) => ({ label: o.textContent, idx: i, active: i === sel.selectedIndex }));
+    if (!opts.length || sel.disabled) return;
+    const label = sel.getAttribute('aria-label') || (sel.labels && sel.labels[0] ? sel.labels[0].textContent : '') || t('选择选项', 'Choose an option');
+    const html = `<div class="gp-card" role="dialog" aria-modal="true"><div class="gp-card-head">${icon('list')}<h3>${esc(label)}</h3><button type="button" class="btn ghost sm" data-gp-idx="__close">✕</button></div><p class="gp-card-sub">${esc(t('上下选择后按 A 确认，按 B 取消不修改', 'Move up/down and press A to apply, B to cancel'))}</p><div class="gp-scroll">${opts.map(o => `<button type="button" class="gp-opt ${o.active ? 'active' : ''}" data-gp-idx="${o.idx}" ${o.active ? 'data-gp-default="1"' : ''}><span class="gp-mi-body"><b>${esc(o.label)}</b></span>${o.active ? '<span class="gp-opt-check">✓</span>' : ''}</button>`).join('')}</div></div>`;
+    gpPushLayer('pick', html, {
+      onClick: (e, entry) => {
+        const btn = e.target.closest('[data-gp-idx]');
+        if (!btn) return;
+        if (btn.dataset.gpIdx === '__close') { gpPopLayer(entry); return; }
+        const idx = Number(btn.dataset.gpIdx);
+        sel.selectedIndex = idx;
+        gpPopLayer(entry);
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        gpAfterRender();
+      }
+    });
+  }
+
+  // ------------------------------------------------------------- on-screen keyboard (OSK)
+  function oskRows(layout) {
+    const digits = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
+    if (layout === 'sym') return [
+      digits,
+      '!@#$%^&*()'.split(''),
+      ['-', '_', '=', '+', '[', ']', '{', '}', ':', ';'],
+      ["'", '"', ',', '.', '/', '?', '\\', '|', '~', '`']
+    ];
+    const upper = layout === 'upper';
+    return [
+      digits,
+      (upper ? 'QWERTYUIOP' : 'qwertyuiop').split(''),
+      (upper ? 'ASDFGHJKL' : 'asdfghjkl').split('').concat(['-']),
+      (upper ? 'ZXCVBNM' : 'zxcvbnm').split('').concat(['.', '_', '\\'])
+    ];
+  }
+
+  function oskGridHtml(entry) {
+    const layout = entry.meta.layout || 'lower';
+    const rows = oskRows(layout);
+    let html = '';
+    rows.forEach((row, r) => {
+      row.forEach((ch, c) => {
+        html += `<button type="button" class="osk-key" data-osk-key="${esc(ch)}" data-osk-pos="${r}-${c}">${esc(ch)}</button>`;
+      });
+    });
+    return html;
+  }
+
+  function oskLabelInput(input) {
+    if (!input) return t('输入内容', 'Text input');
+    if (input.getAttribute('aria-label')) return input.getAttribute('aria-label');
+    if (input.closest('label')) return input.closest('label').textContent.trim().slice(0, 40);
+    return input.placeholder || t('输入内容', 'Text input');
+  }
+
+  function openOsk(opts) {
+    opts = opts || {};
+    const input = opts.input || null;
+    const isSearch = !!opts.search;
+    const initVal = opts.value != null ? String(opts.value) : (input ? input.value : '');
+    const title = opts.title || (isSearch ? t('搜索游戏', 'Search Games') : oskLabelInput(input));
+    const html = `<div class="gp-card gp-wide" role="dialog" aria-modal="true">
+      <div class="gp-card-head">${icon('keyboard')}<h3>${esc(title)}</h3></div>
+      <div class="osk-body">
+        <div class="osk-preview"><span class="osk-preview-label">${isSearch ? t('搜索词', 'Query') : t('内容', 'Value')}</span><span class="osk-preview-text" id="osk-preview-text"></span><span class="osk-preview-cursor"></span></div>
+        ${isSearch ? `<div class="osk-res-label"><span>${t('实时匹配结果（拼音 / 拼音首字母 / 英文均可）', 'Live matches (pinyin / initials / English)')}</span><span id="osk-res-hint"></span></div><div class="osk-results" id="osk-results"></div>` : ''}
+        <div class="osk-grid" id="osk-grid">${oskRows('lower').map((row, r) => row.map((ch, c) => `<button type="button" class="osk-key" data-osk-key="${esc(ch)}" data-osk-pos="${r}-${c}">${esc(ch)}</button>`).join('')).join('')}</div>
+        <div class="osk-special">
+          <button type="button" class="osk-key" data-osk-act="space">空格 Space</button>
+          <button type="button" class="osk-key" data-osk-act="back">退格 ⌫</button>
+          <button type="button" class="osk-key" data-osk-act="case">大小写 ⇧</button>
+          <button type="button" class="osk-key" data-osk-act="sym">123 / 符号</button>
+          <button type="button" class="osk-key" data-osk-act="cancel">取消 Cancel</button>
+          <button type="button" class="osk-key done" data-osk-act="done">完成 Done</button>
+        </div>
+        <div class="osk-foot">${t('手柄：A 输入 · B 退格 · Y 空格（结果上直接启动） · X 大小写 · LB/RB 符号层 · LT 跳到结果 · Start 完成 · Select 取消（直接接实体键盘打字也可以）', 'Gamepad: A Type · B Backspace · Y Space · X Case · LB/RB Symbols · LT Results · Start Done · Select Cancel (physical keyboard also works)')}</div>
+      </div>
+    </div>`;
+    const entry = gpPushLayer('osk', html, {
+      meta: { value: initVal, layout: 'lower', mode: opts.search ? 'search' : 'text', input, results: [], searchToken: 0, searchTimer: null },
+      onClick: (e, en) => handleOskClick(e, en)
+    });
+    refreshOskPreview(entry);
+    state.gp.focusKey = '';
+    gpSetFocus(gpDefaultFocus(gpScope()));
+    return entry;
+  }
+
+  function openOskForInput(input) {
+    if (!input || input.disabled) return;
+    openOsk({ input, value: input.value || '', search: false, title: oskLabelInput(input) });
+  }
+
+  function refreshOskPreview(entry) {
+    if (!entry || !entry.el.isConnected) return;
+    const pv = entry.el.querySelector('#osk-preview-text');
+    if (pv) pv.textContent = entry.meta.value || '';
+    if (entry.meta.mode === 'search') {
+      clearTimeout(entry.meta.searchTimer);
+      const q = entry.meta.value.trim();
+      const box = entry.el.querySelector('#osk-results');
+      const hint = entry.el.querySelector('#osk-res-hint');
+      if (!q) {
+        entry.meta.results = [];
+        if (box) box.innerHTML = '';
+        if (hint) hint.textContent = t('输入字母或拼音开始搜索', 'Type letters or pinyin to search');
+        return;
+      }
+      if (hint) hint.textContent = t('搜索中…', 'Searching…');
+      entry.meta.searchTimer = setTimeout(() => fetchOskResults(entry, q), 160);
+    }
+  }
+
+  async function fetchOskResults(entry, q) {
+    if (state.gpOsk !== entry || !entry.el.isConnected) return;
+    const token = ++entry.meta.searchToken;
+    try {
+      const data = await api('/api/games?' + qs({ q, page_size: 6, sort: 'plays' }));
+      if (token !== entry.meta.searchToken || state.gpOsk !== entry || !entry.el.isConnected) return;
+      entry.meta.results = data.items || [];
+      const box = entry.el.querySelector('#osk-results');
+      const hint = entry.el.querySelector('#osk-res-hint');
+      if (hint) hint.textContent = tf('找到 {n} 款游戏', '{n} games found', { n: fmtNum(data.total || 0) });
+      if (box) box.innerHTML = entry.meta.results.map(g => `<button type="button" class="osk-res" data-osk-gid="${g.id}"><b>${esc(g.title)}</b><span>${esc(g.platform_short || '')} · A 详情 / Y 启动</span></button>`).join('');
+      gpSyncFocus();
+    } catch (e) { /* ignore */ }
+  }
+
+  function oskInsert(entry, ch) {
+    entry.meta.value = String(entry.meta.value || '') + ch;
+    refreshOskPreview(entry);
+  }
+
+  function oskBackspace(entry) {
+    const v = String(entry.meta.value || '');
+    entry.meta.value = v.slice(0, -1);
+    refreshOskPreview(entry);
+  }
+
+  function oskSetLayout(entry, layout) {
+    entry.meta.layout = layout;
+    const grid = entry.el.querySelector('#osk-grid');
+    if (!grid) return;
+    grid.innerHTML = oskGridHtml(entry);
+    const cur = state.gp.focusEl;
+    const pos = cur && cur.dataset && cur.dataset.oskPos ? cur.dataset.oskPos : '2-3';
+    const next = grid.querySelector(`[data-osk-pos="${pos}"]`) || grid.querySelector('.osk-key');
+    if (next) gpSetFocus(next);
+  }
+
+  function oskSubmitSearch(entry) {
+    const q = String(entry.meta.value || '').trim();
+    const input = entry.meta.input;
+    closeAllGpLayers();
+    if ($('#modal-root').children.length && !state.wizard) closeModal();
+    const gs = $('#global-search');
+    if (gs) gs.value = q;
+    hideSearchDrop();
+    if (state.view === 'library') {
+      state.library.q = q;
+      updateLibraryHash();
+      state.gp.pendingDefault = true;
+      loadGames(true).then(() => { gpAfterRender(); });
+    } else {
+      state.gp.pendingDefault = true;
+      navigate('#/library' + (q ? '?q=' + encodeURIComponent(q) : ''));
+    }
+  }
+
+  function oskDone(entry) {
+    if (!entry) return;
+    if (entry.meta.mode === 'search') { oskSubmitSearch(entry); return; }
+    const input = entry.meta.input;
+    const val = entry.meta.value;
+    const prevKey = entry.prevKey;
+    gpPopLayer(entry);
+    if (input && input.isConnected) {
+      input.value = val;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      if (state.gp.active) gpSetFocus(input);
+    } else if (prevKey) {
+      const el = document.querySelector(prevKey);
+      if (el) gpSetFocus(el);
+    }
+    hideSearchDrop();
+  }
+
+  function handleOskClick(e, entry) {
+    const keyBtn = e.target.closest('[data-osk-key]');
+    if (keyBtn) { oskInsert(entry, keyBtn.dataset.oskKey); return; }
+    const actBtn = e.target.closest('[data-osk-act]');
+    if (actBtn) {
+      const act = actBtn.dataset.oskAct;
+      if (act === 'space') oskInsert(entry, ' ');
+      else if (act === 'back') oskBackspace(entry);
+      else if (act === 'case') oskSetLayout(entry, entry.meta.layout === 'lower' ? 'upper' : 'lower');
+      else if (act === 'sym') oskSetLayout(entry, entry.meta.layout === 'sym' ? 'lower' : 'sym');
+      else if (act === 'cancel') gpPopLayer(entry);
+      else if (act === 'done') oskDone(entry);
+      return;
+    }
+    const resBtn = e.target.closest('[data-osk-gid]');
+    if (resBtn) {
+      const gid = Number(resBtn.dataset.oskGid);
+      closeAllGpLayers();
+      openDetail(gid);
+    }
+  }
+
+  function handleOskPhysicalKey(e) {
+    const top = gpTopEntry();
+    if (!top || top.kind !== 'osk') return false;
+    if (e.ctrlKey || e.metaKey || e.altKey) return false;
+    if (e.key === 'Backspace') { e.preventDefault(); oskBackspace(top); return true; }
+    if (e.key === 'Enter') { e.preventDefault(); oskDone(top); return true; }
+    if (e.key === 'Escape') { e.preventDefault(); gpPopLayer(top); return true; }
+    if (e.key && e.key.length === 1) { e.preventDefault(); oskInsert(top, e.key); return true; }
+    return false;
+  }
+
+  // ------------------------------------------------------------- context / global actions
   function gpConfirm() {
     const el = state.gp.focusEl;
     if (!el || !document.contains(el)) return;
     const scope = gpScope();
     if (!gpCandidates(scope.root).includes(el)) return;
-    if (el.tagName === 'SELECT') { gpAdjustSelect(el, 1); return; }
-    if (el.matches && el.matches('input[type="checkbox"]')) { el.click(); return; }
+    if (el.tagName === 'SELECT') { gpOpenSelectPicker(el); return; }
+    if (isGpTextInput(el)) { openOskForInput(el); return; }
     el.click();
   }
 
   function gpBack() {
     if (state.gp.helpVisible) { gpToggleHelp(false); return; }
-    if ($('#modal-root').children.length) { closeModal(); return; }
-    if (state.overlayVisible) return;
+    if (state.gpStack.length) { gpPopTopLayer(); return; }
     const so = $('#scan-overlay');
     if (so && !so.classList.contains('hidden') && state.scan && state.scan.error) { hideScanOverlay(); return; }
+    if (state.overlayVisible) { minimizeLaunchOverlay(); return; }
+    if ($('#modal-root').children.length) {
+      if (state.dialogConfirm) { cancelConfirmDialog(); return; }
+      if (state.wizard) {
+        const w = state.wizard;
+        if (w.step > 1) { w.step -= 1; renderWizard(); return; }
+        gpPushConfirm({
+          title: t('跳过首次设置向导？', 'Skip setup wizard?'),
+          message: t('跳过后将进入主界面（游戏库为空且不会自动扫描），之后可在「设置」中随时重新运行向导。', 'You can re-run the setup wizard anytime from Settings.'),
+          okLabel: t('跳过向导', 'Skip Wizard'),
+          onOk: () => { wizardSkip(); }
+        });
+        return;
+      }
+      closeModal();
+      return;
+    }
     const ae = document.activeElement;
-    const aeTyping = ae && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'range', 'file'].includes((ae.type || 'text').toLowerCase())));
-    if (aeTyping) { ae.blur(); hideSearchDrop(); return; }
-    if (state.view !== 'home') { navigate('#/home'); return; }
+    if (ae && isGpTextInput(ae)) { ae.blur(); hideSearchDrop(); return; }
+    if (state.view !== 'home') { state.gp.pendingDefault = true; navigate('#/home'); }
+  }
+
+  function gpContextGameId() {
+    const scope = gpScope();
+    if (scope.key.startsWith('modal') && state.modalDetail) return Number(state.modalDetail.id);
+    const el = state.gp.focusEl;
+    if (!el) return null;
+    const card = el.closest('.game-card, .game-row, .continue-card, .related-card');
+    if (card && card.dataset.id) return Number(card.dataset.id);
+    if (el.closest('#hero') && state.home && state.home.hero && state.home.hero[state.heroIndex]) return Number(state.home.hero[state.heroIndex].id);
+    return null;
+  }
+
+  function gpContextMenu() {
+    if (state.gp.helpVisible || state.gpStack.length || state.view === undefined) return;
+    if (state.overlayVisible && gpScope().key === 'launch') return;
+    const gid = gpContextGameId();
+    if (!gid) { toast(t('请先选中一款游戏卡片，再按 X 打开快捷菜单', 'Focus a game card first to open quick actions'), 'info', 2200); return; }
+    const dInModal = (state.modalDetail && Number(state.modalDetail.id) === gid) ? state.modalDetail : null;
+    const item = dInModal || locateItem(gid) || { id: gid, title: '' };
+    const isHiddenView = state.library.hidden && isLibraryView();
+    const isExtSource = item.source === 'win' || item.source === 'stream' || !!item.external;
+    const canOpenFolder = !(item.platform === 'stream' && String(item.launch_exe || '').includes('://'));
+    const items = [
+      { cmd: 'play', icon: 'play', label: t('开始游戏', 'Start Game'), default: true },
+      { cmd: 'fav', icon: item.favorite ? 'heartFill' : 'heart', label: item.favorite ? t('取消收藏', 'Remove from Favorites') : t('加入收藏', 'Add to Favorites') }
+    ];
+    if (!dInModal) items.push({ cmd: 'detail', icon: 'info', label: t('查看游戏详情', 'View Game Details') });
+    items.push(
+      { cmd: 'core', icon: 'cpu', label: t('选择模拟核心 / 核心启动', 'Choose Core / Launch Options') },
+      { cmd: 'refetch', icon: 'refresh', label: t('重新抓取封面', 'Refetch Cover') },
+      { cmd: 'local-cover', icon: 'image', label: t('自定义封面（本地图片）…', 'Set Local Cover Image…') },
+      { cmd: 'rename', icon: 'edit', label: t('重命名游戏', 'Rename Game') },
+      { cmd: 'edit-meta', icon: 'edit', label: t('编辑游戏资料', 'Edit Game Info') }
+    );
+    if (!item.external) items.push({ cmd: 'backup-saves', icon: 'save', label: t('备份此游戏存档', 'Back Up Saves for This Game') });
+    if (canOpenFolder) items.push({ cmd: 'open-folder', icon: 'folder', label: t('打开所在文件夹', 'Open Folder Location') });
+    items.push({ cmd: 'toggle-hide', icon: 'grid', label: isHiddenView ? t('恢复显示这款游戏', 'Unhide This Game') : t('隐藏这款游戏', 'Hide This Game') });
+    if (isExtSource) items.push({ cmd: 'remove-ext', icon: 'trash', label: t('移出游戏库（不删原文件）', 'Remove from Library (keep files)') });
+
+    gpPushMenu({
+      title: item.title || t('游戏快捷操作', 'Game Actions'),
+      sub: t('上下移动选择操作，A 执行，B 返回', 'Choose an action with A, press B to go back'),
+      icon: 'gamepad',
+      items,
+      onPick: async cmd => {
+        try {
+          if (cmd === 'play') launchGame(gid, dInModal && $('#detail-core') ? $('#detail-core').value : null, item);
+          else if (cmd === 'fav') toggleFavorite(gid);
+          else if (cmd === 'detail') openDetail(gid);
+          else if (cmd === 'core') {
+            await openDetail(gid);
+            const sel = $('#detail-core');
+            if (sel) gpSetFocus(sel);
+          } else if (cmd === 'refetch') runBulkAction('refetch_cover', [gid]);
+          else if (cmd === 'local-cover') setLocalCover(gid);
+          else if (cmd === 'rename') {
+            await openDetail(gid);
+            startRename();
+            const inp = $('#detail-rename-input');
+            if (inp && state.gp.active) openOskForInput(inp);
+          } else if (cmd === 'edit-meta') {
+            await openDetail(gid);
+            if (state.modalDetail) { state.metaEditing = true; renderDetail(state.modalDetail); }
+          } else if (cmd === 'backup-saves') {
+            const res = await post('/api/game/saves/backup', { id: gid });
+            if (res && res.ok) toast(t('游戏存档已备份', 'Game saves backed up'), 'success', 2200);
+            else toast((res && res.error) || t('备份失败', 'Backup failed'), 'error');
+          } else if (cmd === 'open-folder') {
+            const res = await post('/api/open', { which: 'game', id: gid });
+            if (res && !res.ok) toast(res.error || t('无法打开文件夹', 'Cannot open folder'), 'error');
+          } else if (cmd === 'toggle-hide') runBulkAction(isHiddenView ? 'unhide' : 'hide', [gid]);
+          else if (cmd === 'remove-ext') {
+            gpPushConfirm({
+              title: t('移出游戏库？', 'Remove from library?'),
+              message: t('仅从启动器列表移出，不会删除硬盘上的游戏文件。', 'Only removes from RetroX Win list; files on disk are untouched.'),
+              okLabel: t('移出', 'Remove'), danger: true,
+              onOk: () => removeExternalGame(gid)
+            });
+          }
+        } catch (e) { toast(t('操作失败：', 'Operation failed: ') + e.message, 'error'); }
+      }
+    });
+  }
+
+  function gpGlobalMenu() {
+    if (state.gp.helpVisible) { gpToggleHelp(false); return; }
+    if (state.gpStack.length) return;
+    const items = [];
+    if (state.session) {
+      items.push({ cmd: 'switch-game', icon: 'monitor', label: t('切回正在运行的游戏', 'Switch to Running Game'), hint: state.session.title || '' });
+      if (state.overlayVisible) items.push({ cmd: 'minimize-game', icon: 'chevronDown', label: t('最小化游戏面板（后台继续）', 'Minimize Game Panel') });
+    }
+    items.push(
+      { cmd: 'search', icon: 'search', label: t('搜索游戏（屏幕键盘）', 'Search Games (On-screen Keyboard)') },
+      { cmd: 'random', icon: 'dice', label: t('随机玩一款', 'Play Random Game') },
+      { cmd: 'scan', icon: 'refresh', label: t('重新扫描游戏库', 'Rescan Library') },
+      { cmd: 'help', icon: 'gamepad', label: t('手柄按键说明', 'Gamepad Button Help') },
+      { cmd: 'settings', icon: 'settings', label: t('前往设置', 'Open Settings') },
+      { cmd: 'home', icon: 'home', label: t('返回首页', 'Go Home') }
+    );
+    gpPushMenu({
+      title: t('快捷菜单', 'Quick Menu'), sub: t('常用全局功能一站直达', 'Quick access to global actions'), icon: 'gamepad', items,
+      onPick: cmd => {
+        if (cmd === 'switch-game') { if (state.session) showLaunchOverlay(state.session); focusGame(); }
+        else if (cmd === 'minimize-game') minimizeLaunchOverlay();
+        else if (cmd === 'search') gpQuickSearch();
+        else if (cmd === 'random') { const b = $('#btn-random'); if (b) b.click(); }
+        else if (cmd === 'scan') { if (state.overlayVisible) minimizeLaunchOverlay(); startManualScan(); }
+        else if (cmd === 'help') gpToggleHelp(true);
+        else if (cmd === 'settings') { state.gp.pendingDefault = true; navigate('#/settings'); }
+        else if (cmd === 'home') { state.gp.pendingDefault = true; navigate('#/home'); }
+      }
+    });
+  }
+
+  function gpQuickSearch() {
+    if (state.gp.helpVisible) return;
+    if (state.overlayVisible) minimizeLaunchOverlay();
+    if (gpTopEntry()) return;
+    openOsk({ input: $('#global-search'), value: (isLibraryView() ? state.library.q : '') || '', search: true, title: t('搜索游戏', 'Search Games') });
   }
 
   function gpToggleFav() {
-    if (state.gp.helpVisible) return;
-    const scope = gpScope();
-    if (scope.key.startsWith('modal')) {
-      if (state.modalDetail) toggleFavorite(state.modalDetail.id);
-      return;
-    }
-    if (scope.key === 'launch' || scope.key === 'scan') return;
-    const el = state.gp.focusEl;
-    const card = el && el.closest && el.closest('.game-card, .game-row, .continue-card');
-    if (card && card.dataset.id) { toggleFavorite(card.dataset.id); return; }
-    if (el && el.closest && el.closest('[data-action="favorite"]')) el.click();
+    const gid = gpContextGameId();
+    if (gid) toggleFavorite(gid);
   }
 
   function gpQuickLaunch() {
-    if (state.gp.helpVisible) return;
     const scope = gpScope();
-    if (scope.key === 'launch') {
-      const b = $('#launch-focus');
-      if (b) b.click();
-      return;
-    }
+    if (scope.key === 'launch') { const b = $('#launch-focus'); if (b) b.click(); return; }
+    if (scope.key.startsWith('gpl:')) return;
     if (scope.key.startsWith('modal')) {
       if (state.modalDetail) {
         const play = $('#detail-play') || $('#detail-go-cores');
@@ -4019,6 +4619,7 @@
       return;
     }
     const el = state.gp.focusEl;
+    if (el && el.closest && el.closest('#session-mini')) { focusGame(); return; }
     const card = el && el.closest && el.closest('.game-card, .game-row, .continue-card');
     if (card && card.dataset.id) {
       const item = locateItem(card.dataset.id) || {};
@@ -4031,13 +4632,87 @@
     }
   }
 
-  function gpCycleView(delta) {
-    if (state.gp.helpVisible) return;
-    if ($('#modal-root').children.length || state.overlayVisible) return;
+  function gpCycleSection(delta) {
+    if (state.gp.helpVisible || state.gpStack.length || state.overlayVisible) return;
+    if ($('#modal-root').children.length) {
+      const tabs = gpCandidates($('#modal-root')).filter(el => el.dataset && el.dataset.addTab);
+      if (tabs.length > 1) {
+        const idx = tabs.findIndex(b => b.classList.contains('active'));
+        const next = tabs[(Math.max(0, idx) + delta + tabs.length) % tabs.length];
+        next.click();
+      }
+      return;
+    }
     const i = Math.max(0, GP_VIEWS.indexOf(state.view));
     const next = GP_VIEWS[(i + delta + GP_VIEWS.length) % GP_VIEWS.length];
     state.gp.pendingDefault = true;
     navigate('#/' + next);
+  }
+
+  function gpTriggerLtRt(delta) {
+    const top = gpTopEntry();
+    if (top) {
+      const root = top.el;
+      if (top.kind === 'osk') {
+        if (delta < 0) {
+          const firstRes = root.querySelector('.osk-res');
+          if (firstRes) gpSetFocus(firstRes);
+        } else {
+          const def = root.querySelector('[data-osk-pos="2-3"]');
+          if (def) gpSetFocus(def);
+        }
+        return;
+      }
+      const items = gpCandidates(root).filter(el => el.classList.contains('gp-menu-item') || el.classList.contains('gp-opt'));
+      if (items.length) gpSetFocus(delta < 0 ? items[0] : items[items.length - 1]);
+      return;
+    }
+    if (state.gp.helpVisible || $('#modal-root').children.length || state.overlayVisible) {
+      const sc = gpScrollElement();
+      if (sc && sc.scrollBy) sc.scrollBy({ top: delta * Math.round(window.innerHeight * 0.6), behavior: 'smooth' });
+      return;
+    }
+    if (isLibraryView() && state.platforms.length) {
+      const ids = [''].concat(state.platforms.map(p => p.id));
+      const curIdx = Math.max(0, ids.indexOf(state.library.platform));
+      const nextId = ids[(curIdx + delta + ids.length) % ids.length];
+      state.library.platform = nextId;
+      state.library.collection = '';
+      updateLibraryHash();
+      loadGames(true);
+      if (nextId) {
+        const p = state.platformMap[nextId];
+        toast(t('平台筛选：', 'Platform: ') + (p ? p.name : nextId), 'info', 1400);
+      } else {
+        toast(t('平台筛选：全部平台', 'Platform: All Platforms'), 'info', 1200);
+      }
+      return;
+    }
+    window.scrollBy({ top: delta * Math.round(window.innerHeight * 0.72), behavior: 'smooth' });
+  }
+
+  function gpToggleSidebarFocus() {
+    if (state.gp.helpVisible || state.gpStack.length || state.overlayVisible || $('#modal-root').children.length) return;
+    const cur = state.gp.focusEl;
+    if (cur && cur.classList && cur.classList.contains('nav-item')) {
+      const def = gpDefaultFocus({ key: 'view:' + state.view, root: document });
+      if (def && !(def.classList && def.classList.contains('nav-item'))) gpSetFocus(def);
+      return;
+    }
+    const active = document.querySelector('.nav-item.active') || document.querySelector('.nav-item');
+    if (active) gpSetFocus(active);
+  }
+
+  function gpScrollTop() {
+    if (state.gp.helpVisible || state.gpStack.length) return;
+    if ($('#modal-root').children.length) {
+      const sc = gpScrollElement();
+      if (sc && sc.scrollTo) sc.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    state.gp.pendingDefault = true;
+    gpAfterRender();
   }
 
   function gpToggleHelp(show) {
@@ -4046,6 +4721,8 @@
     const next = show === undefined ? !state.gp.helpVisible : !!show;
     state.gp.helpVisible = next;
     el.classList.toggle('hidden', !next);
+    if (!next && state.gp.active) gpAfterRender();
+    else if (next && state.gp.active) gpAfterRender();
   }
 
   function gpFirstPad() {
@@ -4065,7 +4742,7 @@
       state.gp.padId = pad.id || '';
       const raw = (pad.id || t('手柄', 'Gamepad')).split(' (')[0];
       const nm = $('#gp-name');
-      if (nm) nm.textContent = raw.length > 20 ? raw.slice(0, 20) + '…' : raw;
+      if (nm) nm.textContent = raw.length > 16 ? raw.slice(0, 16) + '…' : raw;
       el.classList.remove('hidden');
     } else {
       state.gp.connected = false;
@@ -4116,7 +4793,7 @@
     const pressed = [];
     for (let i = 0; i < 16; i++) pressed[i] = btn(i);
     const dir = up ? 'up' : down ? 'down' : left ? 'left' : right ? 'right' : '';
-    const anyInput = pressed.some(Boolean) || !!dir;
+    const anyInput = pressed.some(Boolean) || !!dir || Math.abs(ax[3] || 0) > 0.25;
     const gp = state.gp;
     if (!gp.active) {
       if (!anyInput) return;
@@ -4127,11 +4804,12 @@
       gpAfterRender();
       return;
     }
+    const edge = i => pressed[i] && !gp.prevButtons[i];
+    const prevRepeatDir = gp.repeatDir;
     if (gp.helpVisible) {
-      if ((pressed[0] && !gp.prevButtons[0]) || (pressed[1] && !gp.prevButtons[1]) || (pressed[8] && !gp.prevButtons[8]) || (pressed[9] && !gp.prevButtons[9]) || (pressed[3] && !gp.prevButtons[3])) {
-        gpToggleHelp(false);
-      }
+      if (edge(0) || edge(1) || edge(8) || edge(9)) gpToggleHelp(false);
       gp.prevButtons = pressed;
+      gp.repeatDir = '';
       return;
     }
     if (gp.pendingDefault) {
@@ -4140,12 +4818,8 @@
         const viewEl = $('#view-' + state.view);
         let ready = false;
         if (viewEl) {
-          if (['library', 'recent', 'favorites'].includes(state.view)) {
-            // 等游戏列表加载完成后再落焦，避免焦点停在工具栏按钮上
-            ready = !state.library.loading;
-          } else {
-            ready = gpCandidates(document).some(el => el.closest('.view.active'));
-          }
+          if (['library', 'recent', 'favorites'].includes(state.view)) ready = !state.library.loading;
+          else ready = gpCandidates(document).some(el => el.closest('.view.active'));
         }
         if (ready) {
           const def = gpDefaultFocus(scope);
@@ -4156,10 +4830,10 @@
         gp.pendingDefault = false;
       }
     }
-    gpSyncFocus();
+    const top = gpTopEntry();
     const now = Date.now();
     if (dir) {
-      if (dir !== gp.repeatDir) {
+      if (dir !== prevRepeatDir) {
         gp.repeatDir = dir;
         gpMove(dir);
         gp.nextRepeatAt = now + 380;
@@ -4170,14 +4844,52 @@
     } else {
       gp.repeatDir = '';
     }
-    const edge = i => pressed[i] && !gp.prevButtons[i];
+
+    if (top) {
+      if (top.kind === 'osk') {
+        if (edge(0)) gpConfirm();
+        else if (edge(1)) oskBackspace(top);
+        else if (edge(2)) oskSetLayout(top, top.meta.layout === 'lower' ? 'upper' : 'lower');
+        else if (edge(3)) {
+          const fe = state.gp.focusEl;
+          if (fe && fe.dataset && fe.dataset.oskGid) {
+            const gid = Number(fe.dataset.oskGid);
+            closeAllGpLayers();
+            launchGame(gid, null, locateItem(gid) || {});
+          } else oskInsert(top, ' ');
+        } else if (edge(4) || edge(5)) oskSetLayout(top, top.meta.layout === 'sym' ? 'lower' : 'sym');
+        else if (edge(6) || edge(7)) gpTriggerLtRt(edge(6) ? -1 : 1);
+        else if (edge(8)) gpPopLayer(top);
+        else if (edge(9)) oskDone(top);
+      } else {
+        if (edge(0)) gpConfirm();
+        else if (edge(1)) gpPopTopLayer();
+        else if (edge(6) || edge(7)) gpTriggerLtRt(edge(6) ? -1 : 1);
+      }
+      gp.prevButtons = pressed;
+      return;
+    }
+
+    // 右摇杆平滑滚动（不移动焦点）
+    const ry = Number(ax[3] || 0);
+    if (Math.abs(ry) > 0.22) {
+      const sc = gpScrollElement();
+      if (sc === document.documentElement || sc === document.scrollingElement) window.scrollBy(0, ry * 18);
+      else if (sc && sc.scrollBy) sc.scrollBy(0, ry * 18);
+    }
+
+    gpSyncFocus();
     if (edge(0)) gpConfirm();
     else if (edge(1)) gpBack();
-    else if (edge(2)) gpToggleFav();
+    else if (edge(2)) gpContextMenu();
     else if (edge(3)) gpQuickLaunch();
-    else if (edge(4)) gpCycleView(-1);
-    else if (edge(5)) gpCycleView(1);
-    else if (edge(8) || edge(9)) gpToggleHelp(true);
+    else if (edge(4)) gpCycleSection(-1);
+    else if (edge(5)) gpCycleSection(1);
+    else if (edge(6) || edge(7)) gpTriggerLtRt(edge(6) ? -1 : 1);
+    else if (edge(8)) gpQuickSearch();
+    else if (edge(9)) gpGlobalMenu();
+    else if (edge(10)) gpToggleSidebarFocus();
+    else if (edge(11)) gpScrollTop();
     gp.prevButtons = pressed;
   }
 

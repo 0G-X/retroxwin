@@ -65,11 +65,11 @@
       </nav>
 
       <div class="sidebar-foot">
-        <div class="gp-status hidden" id="gp-status" title="手柄导航已启用，点击查看按键说明" data-i18n-title="gp.tip">
+        <button type="button" class="gp-status hidden" id="gp-status" title="手柄导航已启用，点击查看按键说明" data-i18n-title="gp.tip">
           <span class="gp-dot"></span>
           <span class="gp-name" id="gp-name" data-i18n="gp.connected">手柄已连接</span>
           <span class="gp-keys" data-i18n="gp.keys">A 确认 · B 返回</span>
-        </div>
+        </button>
         <div class="side-card">
           <div class="side-card-row">
             <span class="side-k" data-i18n="side.total">游戏总数</span>
@@ -81,7 +81,7 @@
           </div>
           <div class="side-rom" id="side-rom" title="" data-i18n="side.loading">ROM 目录加载中…</div>
         </div>
-        <div class="side-version"><span class="dot-ok"></span> RetroX Win <span id="side-version">v1.0.7</span></div>
+        <div class="side-version"><span class="dot-ok"></span> RetroX Win <span id="side-version">v1.0.8</span></div>
       </div>
     </aside>
 
@@ -120,6 +120,8 @@
   </div>
 
   <div id="modal-root"></div>
+  <div id="gp-layer-root"></div>
+  <div id="session-mini" class="session-mini hidden"></div>
 
   <div id="launch-overlay" class="launch-overlay hidden" aria-live="polite"></div>
 
@@ -133,18 +135,23 @@
         </span>
         <div><b data-i18n="gphelp.title">手柄导航</b><span data-i18n="gphelp.sub">无需鼠标即可操作 RetroX Win</span></div>
       </div>
+      <button type="button" class="modal-close" id="gp-help-close" aria-label="关闭" title="关闭">✕</button>
       <div class="gp-help-grid">
-        <div><kbd data-i18n="gphelp.k1">方向键 / 左摇杆</kbd><span data-i18n="gphelp.d1">移动选择</span></div>
-        <div><kbd>A / ✕</kbd><span data-i18n="gphelp.d2">确认 · 打开 · 点击</span></div>
-        <div><kbd>B / ○</kbd><span data-i18n="gphelp.d3">返回 · 关闭弹窗</span></div>
-        <div><kbd>X / □</kbd><span data-i18n="gphelp.d4">收藏所选游戏</span></div>
-        <div><kbd>Y / △</kbd><span data-i18n="gphelp.d5">直接启动所选游戏</span></div>
-        <div><kbd>LB / RB</kbd><span data-i18n="gphelp.d6">切换侧栏栏目</span></div>
-        <div><kbd>Select / Start</kbd><span data-i18n="gphelp.d7">打开或关闭本说明</span></div>
-        <div><kbd data-i18n="gphelp.k8">左 / 右（下拉框上）</kbd><span data-i18n="gphelp.d8">切换选项</span></div>
+        <div><kbd data-i18n="gphelp.k1">方向键 / 左摇杆</kbd><span data-i18n="gphelp.d1">移动选择（左边缘进侧栏）</span></div>
+        <div><kbd>A / ✕</kbd><span data-i18n="gphelp.d2">确认 · 打开详情 · 文本框呼出键盘</span></div>
+        <div><kbd>B / ○</kbd><span data-i18n="gphelp.d3">返回上一级 / 收起游戏面板</span></div>
+        <div><kbd>X / □</kbd><span data-i18n="gphelp.d4">游戏快捷操作菜单</span></div>
+        <div><kbd>Y / △</kbd><span data-i18n="gphelp.d5">一键启动 / 切回游戏</span></div>
+        <div><kbd>LB / RB</kbd><span data-i18n="gphelp.d6">切换主导航栏目 / 弹窗标签</span></div>
+        <div><kbd>LT / RT</kbd><span data-i18n="gphelp.d7">游戏库切平台 · 其他页翻屏</span></div>
+        <div><kbd>Select</kbd><span data-i18n="gphelp.d8">搜索游戏（屏幕键盘）</span></div>
+        <div><kbd>Start</kbd><span data-i18n="gphelp.d9">全局快捷菜单</span></div>
+        <div><kbd>L3</kbd><span data-i18n="gphelp.d10">焦点在侧栏与主内容间切换</span></div>
+        <div><kbd>R3 / 右摇杆</kbd><span data-i18n="gphelp.d11">回到顶部 / 平滑滚动内容</span></div>
+        <div><kbd data-i18n="gphelp.k12">屏幕键盘内</kbd><span data-i18n="gphelp.d12">A 输入 · B 退格 · Y 空格 · Start 完成 · Select 取消</span></div>
       </div>
       <div class="gp-help-foot" data-i18n-html="gphelp.foot">
-        游戏全屏运行时手柄由 RetroArch 接管；切回 RetroX Win 窗口后自动恢复界面导航。文本输入框仍需键盘输入。按 <kbd>B</kbd> 或 <kbd>Start</kbd> 关闭本说明。
+        游戏全屏运行时手柄由 RetroArch 接管；切回 RetroX Win 窗口后自动恢复界面导航。按 <kbd>B</kbd>、<kbd>Select</kbd> 或 <kbd>Start</kbd> 关闭本说明。
       </div>
     </div>
   </div>

@@ -135,7 +135,7 @@ def main():
             return 1
         c = Client(port)
         version = info.get("version", "")
-        check("ping reports version 1.0.7", version == "1.0.7", version)
+        check("ping reports version 1.0.8", version == "1.0.8", version)
         check("ping reports platform", info.get("platform") in ("windows", "linux", "darwin"), str(info.get("platform")))
         st, init_scan, _ = c.get("/api/scan/status")
         check("fresh start before wizard_done does not auto-scan",
