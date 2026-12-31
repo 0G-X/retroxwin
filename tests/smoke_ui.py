@@ -145,7 +145,7 @@ def main():
             check("library renders scanned games", page.locator(".game-card, .game-row").count() >= 2,
                   str(page.locator(".game-card, .game-row").count()))
             ver = page.inner_text("#side-version")
-            check("sidebar shows v1.0.5", "1.0.5" in ver, ver)
+            check("sidebar shows v1.0.6", "1.0.6" in ver, ver)
 
             # settings view
             page.goto(base + "/#/settings", wait_until="domcontentloaded")

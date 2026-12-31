@@ -135,7 +135,7 @@ def main():
             return 1
         c = Client(port)
         version = info.get("version", "")
-        check("ping reports version 1.0.5", version == "1.0.5", version)
+        check("ping reports version 1.0.6", version == "1.0.6", version)
         check("ping reports platform", info.get("platform") in ("windows", "linux", "darwin"), str(info.get("platform")))
 
         # --- static files + security headers
