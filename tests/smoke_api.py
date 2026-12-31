@@ -135,8 +135,12 @@ def main():
             return 1
         c = Client(port)
         version = info.get("version", "")
-        check("ping reports version 1.0.6", version == "1.0.6", version)
+        check("ping reports version 1.0.7", version == "1.0.7", version)
         check("ping reports platform", info.get("platform") in ("windows", "linux", "darwin"), str(info.get("platform")))
+        st, init_scan, _ = c.get("/api/scan/status")
+        check("fresh start before wizard_done does not auto-scan",
+              init_scan.get("running") is False and not init_scan.get("error")
+              and init_scan.get("phase") == "idle", str(init_scan)[:200])
 
         # --- static files + security headers
         st, body, hdrs = c.raw("GET", "/")
@@ -174,8 +178,14 @@ def main():
         check("shutdown requires X-RetroX-Action (403)", st == 403, str(st))
 
         # --- settings + scan
-        st, res = c.post("/api/settings", {"rom_roots": [str(roms)]})
-        check("settings update with rom_roots", st == 200 and res.get("ok"), str(res)[:200])
+        st, res = c.post("/api/settings", {"rom_roots": [str(roms)], "start_scan": False})
+        check("settings update with start_scan=false does not scan",
+              st == 200 and res.get("ok") and res.get("scan") is None, str(res)[:200])
+        time.sleep(0.5)
+        st, s0, _ = c.get("/api/scan/status")
+        check("scan stays idle after start_scan=false", not s0.get("running") and s0.get("phase") == "idle", str(s0)[:200])
+        st, sstart = c.post("/api/scan", {})
+        check("explicit /api/scan starts scan", st == 200 and sstart.get("ok") is not False, str(sstart)[:200])
         deadline = time.time() + 30
         status = {}
         while time.time() < deadline:

@@ -870,7 +870,8 @@ def start_scan_async():
                     scan_state["library_version"] += 1
                     scan_state["done"] = summary.get("total", 0)
                     scan_state["total"] = summary.get("total", 0)
-            if summary.get("ok") and load_settings().get("auto_cover_fetch", True):
+            st = load_settings()
+            if summary.get("ok") and st.get("auto_cover_fetch", True) and st.get("wizard_done"):
                 try:
                     covers.start_missing(force=False)
                 except Exception as e:
@@ -1036,7 +1037,8 @@ def api_settings_update(body):
             ensure_romlinks(new_roots)
         except Exception as e:
             logger.warning("settings post-update failed: %s", e)
-        scan = start_scan_async()
+        if body.get("start_scan", True) is not False:
+            scan = start_scan_async()
     elif external_changed:
         try:
             ext_summary = ext.sync_external(settings=settings)
@@ -1652,7 +1654,8 @@ def bootstrap():
         n = conn.execute("SELECT COUNT(*) AS n FROM games").fetchone()["n"]
     finally:
         conn.close()
-    if n == 0 or settings.get("last_scan_root") != roots_signature(roots):
+    if (settings.get("auto_scan", True) and settings.get("wizard_done") and roots
+            and (n == 0 or settings.get("last_scan_root") != roots_signature(roots))):
         logger.info("initial scan triggered (games=%s)", n)
         start_scan_async()
     else:
@@ -1663,7 +1666,7 @@ def bootstrap():
             except Exception as e:
                 logger.warning("bootstrap external sync failed: %s", e)
         threading.Thread(target=_sync_ext_bg, daemon=True, name="ext-sync").start()
-    if settings.get("auto_cover_fetch", True):
+    if settings.get("auto_cover_fetch", True) and settings.get("wizard_done"):
         def _covers_bg():
             try:
                 covers.start_missing(force=False)

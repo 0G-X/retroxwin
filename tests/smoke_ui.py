@@ -117,6 +117,8 @@ def main():
             page.goto(base + "/#/home", wait_until="domcontentloaded")
             page.wait_for_selector(".wizard-card", timeout=15000)
             check("first-run wizard shown on empty fresh data", True)
+            check("global scan overlay hidden on wizard open",
+                  page.evaluate("document.querySelector('#scan-overlay').classList.contains('hidden')"))
 
             # step 1: enter ROM folder
             page.fill("#wiz-rom-dir", str(roms))
@@ -124,6 +126,9 @@ def main():
             page.wait_for_selector("#wiz-scan", timeout=5000)
             # step 2: scan
             page.click("#wiz-scan")
+            page.wait_for_timeout(800)
+            check("global scan overlay stays hidden during wizard scan",
+                  page.evaluate("document.querySelector('#scan-overlay').classList.contains('hidden')"))
             page.wait_for_selector("#wiz-next", timeout=40000)
             check("wizard scan finished and next enabled", True)
             page.click("#wiz-next")
@@ -145,7 +150,7 @@ def main():
             check("library renders scanned games", page.locator(".game-card, .game-row").count() >= 2,
                   str(page.locator(".game-card, .game-row").count()))
             ver = page.inner_text("#side-version")
-            check("sidebar shows v1.0.6", "1.0.6" in ver, ver)
+            check("sidebar shows v1.0.7", "1.0.7" in ver, ver)
 
             # settings view
             page.goto(base + "/#/settings", wait_until="domcontentloaded")

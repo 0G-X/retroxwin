@@ -142,7 +142,7 @@
     renameEditing: false,
     platforms: [],
     platformMap: {},
-    app: { name: 'RetroX Win', version: '1.0.6', platform: 'windows' },
+    app: { name: 'RetroX Win', version: '1.0.7', platform: 'windows' },
     wizard: null,
     modalSaves: null,
     modalSavesLoading: false,
@@ -326,7 +326,7 @@
     const el = $('#side-rom');
     el.textContent = rom;
     el.title = romList.length ? romList.join('\n') : rom;
-    $('#side-version').textContent = 'v' + (state.app.version || '1.0.6');
+    $('#side-version').textContent = 'v' + (state.app.version || '1.0.7');
     const scanning = state.scan && state.scan.running;
     $('#btn-scan-top').classList.toggle('spinning', !!scanning);
     $('#btn-scan-top').disabled = !!scanning;
@@ -372,7 +372,7 @@
       updateSidebar();
       if (state.view === 'home') renderHome();
       if (initial) {
-        if (h.scan && h.scan.running) showScanOverlay();
+        if (h.scan && h.scan.running && !shouldDeferScanOverlay()) showScanOverlay();
         else if (h.scan && h.scan.error) { /* leave error for settings */ }
       }
     } catch (e) {
@@ -1857,6 +1857,11 @@
     </div>`;
   }
 
+  function shouldDeferScanOverlay() {
+    if (state.wizard) return true;
+    return !((state.settings || {}).wizard_done) && !(state.stats && state.stats.total);
+  }
+
   function showScanOverlay() {
     const el = $('#scan-overlay');
     state.scanOverlayVisible = true;
@@ -1889,6 +1894,7 @@
         }
         // finished
         if (s.error) {
+          if (shouldDeferScanOverlay()) return;
           state.scanOverlayVisible = true;
           if ($('#scan-overlay').classList.contains('hidden')) { $('#scan-overlay').classList.remove('hidden'); }
           renderScanOverlay(s);
@@ -2140,11 +2146,12 @@
     w.scanMsg = t('正在保存目录并开始扫描…', 'Saving folder and starting scan…');
     renderWizard();
     try {
-      const res = await post('/api/settings', { rom_roots: [w.romDir] });
-      if (res && res.ok) {
-        state.settings = res.settings || state.settings;
-        if (res.scan) state.scan = res.scan;
-      }
+      const res = await post('/api/settings', { rom_roots: [w.romDir], start_scan: false });
+      if (!res || !res.ok) throw new Error((res && res.error) || t('保存 ROM 目录失败', 'Failed to save ROM folder'));
+      state.settings = res.settings || state.settings;
+      const sr = await post('/api/scan', {});
+      if (!sr || sr.ok === false) throw new Error((sr && sr.error) || t('无法开始扫描', 'Cannot start scan'));
+      if (sr.scan) state.scan = sr.scan;
     } catch (e) {
       w.scanning = false; renderWizard(); toast(t('扫描失败：', 'Scan failed: ') + e.message, 'error'); return;
     }
@@ -2157,6 +2164,10 @@
         const box = $('#wiz-scan-box');
         if (box) box.innerHTML = `<div class="wiz-progress"><span class="spinner"></span><span>${esc(w.scanMsg)}</span></div>`;
         setTimeout(poll, 600);
+      } else if (st.error) {
+        w.scanning = false; w.scanDone = false;
+        renderWizard();
+        toast(t('扫描失败：', 'Scan failed: ') + st.error, 'error');
       } else {
         w.scanning = false; w.scanDone = true;
         const sum = st.summary || {};
@@ -2432,7 +2443,7 @@
     const bundleHtml = bundles.length ? bundles.map(b => `<div class="backup-row"><div class="backup-main"><span class="backup-ic">${icon('download')}</span><div><div class="backup-name">${esc(b.name)}</div><div class="backup-sub">${esc(fmtRelative(b.time))} · ${fmtSize(b.size)}</div></div></div><div class="backup-actions"><a class="btn ghost sm" href="${esc(b.url)}" download>${icon('download')}${t('下载', 'Download')}</a></div></div>`).join('') : '';
     return `${header}${buttons}
       <div class="diag-summary">
-        <div class="diag-stat"><span>${t('版本', 'Version')}</span><b>v${esc(state.app.version || '1.0.6')}</b></div>
+        <div class="diag-stat"><span>${t('版本', 'Version')}</span><b>v${esc(state.app.version || '1.0.7')}</b></div>
         <div class="diag-stat"><span>${t('运行环境', 'Platform')}</span><b title="${esc(env.platform || '')}">${esc(String(env.platform || '').split(' ').slice(0, 2).join(' '))} · Python ${esc(env.python || '')}</b></div>
         <div class="diag-stat"><span>${t('游戏库', 'Library')}</span><b>${tf('{g} 条 · 缺封面 {m}', '{g} games · {m} missing covers', { g: fmtNum(lib.games), m: fmtNum(lib.missing_covers) })}</b></div>
         <div class="diag-stat"><span>${t('日志计数', 'Log counts')}</span><b>ERROR ${fmtNum(counts.ERROR)} · WARNING ${fmtNum(counts.WARNING)}</b></div>
@@ -2855,7 +2866,7 @@
       <div class="setting-card span-2">
         <div class="setting-head"><span class="sh-ic">${icon('info')}</span><h3>${t('关于 RetroX Win', 'About RetroX Win')}</h3></div>
         <div class="about-list">
-          <div><b>${t('版本', 'Version')}</b>${t('：', ': ')}v${esc(state.app.version || '1.0.6')} · ${t('本地离线模拟器前端，使用 RetroArch / libretro 核心运行游戏。', 'Local offline emulator frontend powered by RetroArch / libretro cores.')}</div>
+          <div><b>${t('版本', 'Version')}</b>${t('：', ': ')}v${esc(state.app.version || '1.0.7')} · ${t('本地离线模拟器前端，使用 RetroArch / libretro 核心运行游戏。', 'Local offline emulator frontend powered by RetroArch / libretro cores.')}</div>
           <div><b>${t('游戏库', 'Library')}</b>${t('：', ': ')}${tf('{total} 款可玩游戏 · {plats} 个平台 · {ci} / {ct} 个核心就绪 · 已收藏 {fav} 款。', '{total} playable games · {plats} platforms · {ci} / {ct} cores ready · {fav} favorites.', { total: fmtNum(stats.total), plats: fmtNum(stats.platforms), ci: fmtNum(stats.cores_installed || 0), ct: fmtNum(stats.cores_total || 0), fav: fmtNum(stats.favorites) })}</div>
           <div><b>${t('数据位置', 'Data location')}</b>${isWin ? t('：游戏库索引与设置保存在程序目录的 <b>data/</b>，存档与即时存档分别位于 <b>data/saves</b> 与 <b>data/states</b>，核心运行时位于 <b>runtime/retroarch</b>。', ': The library index and settings live in <b>data/</b> under the app folder; saves and save states live in <b>data/saves</b> and <b>data/states</b>; the core runtime lives in <b>runtime/retroarch</b>.') : t('：游戏库索引与设置保存在 <b>~/.local/share/retroxwin</b>（遵循 XDG 规范），存档与即时存档分别位于其下的 <b>saves</b> 与 <b>states</b>，核心运行时位于 <b>runtime/retroarch</b>。', ': The library index and settings live in <b>~/.local/share/retroxwin</b> (XDG); saves and save states live in <b>saves</b> and <b>states</b> below it; the core runtime lives in <b>runtime/retroarch</b>.')}</div>
           <div><b>${t('说明', 'Notes')}</b>${t('：RetroX Win 不包含任何游戏 ROM 或 BIOS 文件，所有游戏均来自你本地指定的 ROM 目录；libretro 核心为各自开源项目，遵循其原始许可。请确保你拥有所游玩 ROM 的合法使用权。', ': RetroX Win ships with no game ROMs or BIOS files. All games come from the ROM folder you specify; libretro cores are separate open-source projects under their original licenses. Make sure you have the legal right to use the ROMs you play.')}</div>

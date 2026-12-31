@@ -114,6 +114,45 @@ def main():
     check("core_path resolves .so core", Path(launcher.core_path(core_name)) == core_file, str(launcher.core_path(core_name)))
     check("find_core_file locates .so", ps.find_core_file(core_name) == core_file, str(ps.find_core_file(core_name)))
 
+    # --- bootstrap gating (wizard_done / auto_scan)
+    import server as server_mod
+    calls = {"scan": 0, "cover": 0}
+    orig_scan_async = server_mod.start_scan_async
+    orig_cover_missing = server_mod.covers.start_missing
+    orig_sync_ext = ext.sync_external
+    server_mod.start_scan_async = lambda *a, **kw: calls.__setitem__("scan", calls["scan"] + 1)
+    server_mod.covers.start_missing = lambda *a, **kw: calls.__setitem__("cover", calls["cover"] + 1)
+    ext.sync_external = lambda *a, **kw: {}
+    try:
+        s0 = config.load_settings()
+        s0.update({"rom_roots": [], "rom_root": "", "wizard_done": False, "auto_scan": True})
+        s0.pop("auto_cover_fetch", None)
+        config.save_settings(s0)
+        server_mod.bootstrap()
+        time.sleep(0.3)
+        check("bootstrap skips scan/covers before wizard_done", calls["scan"] == 0 and calls["cover"] == 0, str(calls))
+
+        s1 = config.load_settings()
+        s1.update({"rom_roots": [str(TMP)], "rom_root": str(TMP), "wizard_done": True, "auto_scan": False, "auto_cover_fetch": True})
+        config.save_settings(s1)
+        server_mod.bootstrap()
+        time.sleep(0.3)
+        check("bootstrap honours auto_scan=false but fetches covers after wizard", calls["scan"] == 0 and calls["cover"] >= 1, str(calls))
+
+        s2 = config.load_settings()
+        s2.update({"auto_scan": True, "auto_cover_fetch": False})
+        config.save_settings(s2)
+        server_mod.bootstrap()
+        time.sleep(0.3)
+        check("bootstrap scans when wizard_done and auto_scan=true", calls["scan"] == 1, str(calls))
+    finally:
+        server_mod.start_scan_async = orig_scan_async
+        server_mod.covers.start_missing = orig_cover_missing
+        ext.sync_external = orig_sync_ext
+        s_clean = config.load_settings()
+        s_clean.update({"rom_roots": [], "rom_root": "", "wizard_done": True, "auto_cover_fetch": False})
+        config.save_settings(s_clean)
+
     # --- ROM folder, symlink links and scan
     roms = TMP / "roms"
     (roms / "nes").mkdir(parents=True, exist_ok=True)
